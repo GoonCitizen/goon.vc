@@ -33,6 +33,12 @@ const HOP_BY_HOP = new Set([
 const REQUEST_PRIVATE = new Set(['cookie']);
 const RESPONSE_PRIVATE = new Set(['set-cookie']);
 
+// A Hub answers on goon.vc's origin here, so it never chooses this origin's
+// content or framing policy. Proxied paths are APIs: whatever a Hub sends is
+// served sandboxed, unframeable, and never sniffed into a page.
+const RESPONSE_POLICY = new Set(['content-security-policy', 'content-security-policy-report-only', 'x-frame-options', 'x-content-type-options']);
+const PROXIED_CSP = "default-src 'none'; frame-ancestors 'none'; sandbox";
+
 const DEFAULT_TIMEOUT_MS = 30000;
 const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -252,11 +258,14 @@ function forwardToHub (origin, req, res, body, timeout) {
       res.statusCode = incoming.statusCode || 502;
       const outHeaders = incoming.headers || {};
       for (const name of Object.keys(outHeaders)) {
-        if (HOP_BY_HOP.has(name.toLowerCase()) || RESPONSE_PRIVATE.has(name.toLowerCase())) continue;
+        const key = name.toLowerCase();
+        if (HOP_BY_HOP.has(key) || RESPONSE_PRIVATE.has(key) || RESPONSE_POLICY.has(key)) continue;
         const value = outHeaders[name];
         if (value == null) continue;
         try { res.setHeader(name, value); } catch (_) { /* skip invalid */ }
       }
+      res.setHeader('Content-Security-Policy', PROXIED_CSP);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
       incoming.pipe(res);
     });
 

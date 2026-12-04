@@ -1,10 +1,14 @@
 # goon.vc Agent Hints (AI)
-
-Public **HTML zipper** for the Fabric suite. Do not grow this tree back into a Hub
-or a GoonCitizen relay.
+Public **HTML zipper** for the Fabric suite. Do not grow this tree into the generic
+Hub (no Bitcoin, Beacon, or Hub UI) or into the GoonCitizen relay. An org
+install listens as a Fabric node for one alliance org; see the topology below.
 
 **Topology (PLAN.md):**
-1. `goon.vc` — this repo: GoonSPA HTML + same-origin Hub API proxy
+1. `goon.vc` — this repo. PERMAFLEET Public (`GOON_MODE=public`) is the GoonSPA
+   plus a same-origin Hub API proxy. An org hub (unset `GOON_MODE`) is that
+   site for one alliance org: it listens as a Fabric node, coordinates WebRTC
+   for the site, and signs that org's vote in the public federation
+   (`functions/runMode.js`, `DEVELOPERS.md`)
 2. `relay.goon.vc` — GoonCitizen LiveRelay (`star-citizen-live`)
 3. `hub.fabric.pub` — generic Fabric Hub (contract registry, Beacon, `/sessions` owner);
    `hub.goon.vc` is the same Hub under a second name
@@ -19,19 +23,21 @@ Hub, and a Hub's `Set-Cookie` never comes back) to `FABRIC_HUB_ORIGIN`
 (DNS / refused — never after a Hub answered or timed out). The proxy (and the
 Hub mailboxes below) share one list (`createHubList` in `functions/hubApiProxy.js`)
 that sticks to the Hub that answered last; seeds outside the `@fabric/http`
-Hub allowlist are skipped, and none are used behind a loopback Hub. No Fabric Peer listen (the
-Fabric relay below only dials out), no bitcoind, no
+Hub allowlist are skipped, and none are used behind a loopback Hub. PERMAFLEET
+Public does not listen (the Fabric relay only dials out). Org mode
+(`GOON_FABRIC_NODE`, the default unless `GOON_MODE=public`) listens on
+`FABRIC_PORT` and is the WebRTC coordinator for this origin. No bitcoind, no
 `/services/star-citizen`. The one Bitcoin signing it does is the Market's
 (below): goon.vc signs Fabric frames and, as escrow arbiter only, withdrawal
 signatures through the core federation helpers; it never holds a buyer's or
 seller's key, and the coins sit in a vault the Hub watches. The one Discord gateway client is the metrics bot
 below (non-privileged intents unless the Fabric relay, the Market forum mirror, or campaigns are configured, `autoCommands: false`); it never answers chat,
-only the `/idlerpg`, `/1v1`, `/vote`, `/market`, `/rsi`, `/hangar`, `/clips`, `/goon`, and `/help` application commands, and DMs only when a command starts it: inside a setup
+only the `/idlerpg`, `/1v1`, `/vote`, `/market`, `/rsi`, `/hangar`, `/clips`, `/goon`, `/agent`, and `/help` application commands, and DMs only when a command starts it: inside a setup
 script a server admin started with `/goon setup` (or `/goon council`, `embassy`,
 `permafleet`, `voice`, `roles`, which also create those channels and Prospect ranks on the admin's server
 when the bot may and the admin is one of the org's officers on record), the hangar walkthrough a member started with `/hangar guide`,
 the review list a reviewer asked for with `/goon review`, or a broadcast someone
-sent with `/goon campaign`, `checkins`, or `welcome` after a preview naming
+sent with `/goon campaign`, `checkins`, `welcome`, or `hangars` after a preview naming
 every recipient. Favicons are the G00N SQUAD
 skull, the org's RSI logo (`logoUrl` in `contracts/organizations.json`), not the
 Fabric suite lettermark.
@@ -615,7 +621,7 @@ peers that joined later. A deletion only stops re-sharing — peers keep what th
 already have. `GOON_FABRIC_RELAY=0` turns it off.
 Discord **application commands** (`services/commands.js`) are answered on that
 same gateway client (interactions need no intents) and registered globally when
-it is ready. `/idlerpg`, `/1v1`, `/vote`, `/bounty`, `/rsi`, and `/hangar` also
+it is ready. `/idlerpg`, `/1v1`, `/vote`, `/bounty`, `/rsi`, `/hangar`, and `/agent` also
 run in the bot’s DMs. `/goon`, `/schedule`, and `/clips` stay in servers, where
 they act on that server. `/market` also installs on a member's own account and
 runs in DMs and group DMs, and `/help` follows it. The application is shared (today "sensemaker"),
@@ -677,6 +683,13 @@ command and its subcommands, or one command in detail: each subcommand's
 arguments (`[optional]`), a line of `HELP` copy with its goon.vc page, where it
 runs, and Manage Server for `/goon`. It reads nothing about the caller and
 makes no member profile. Add a `HELP` entry with every new command.
+`/agent prompt` (registered only while the sensemaker.io agent is configured;
+`GOON_AGENT=0` turns it off) asks that one agent — AURA on `https://sensemaker.io`
+unless `GOON_AGENT_ID` names another — through `POST /v1/chat/completions`
+with the agent id and no model, so the agent's own prompt is used. The
+Sensemaker Discord bot already running goon.vc posts the answer in the
+channel (and in its DMs). An optional `GOON_AGENT_TOKEN` is sent as a bearer
+when set. Channel messages are not answered.
 `/clips` (registered only while clips voice is on; `GOON_CLIPS_VOICE=0` turns it
 off) `listen` joins the caller’s current voice channel and records talk into
 `/clips`; `leave` disconnects. Servers only; Mute Members; the reply is private
@@ -824,8 +837,8 @@ the Doorman host keeps running for IdleRPG either way. Settings:
 `../doorman` (or `FABRIC_DOORMAN`) and is skipped when that checkout has no Scripts.
 **Campaigns** (on unless `GOON_CAMPAIGNS=0`) DM one message, or a Start button for a
 script, to a group of a server's members. `GOON_CAMPAIGNS=0` loads no plugin, mounts
-no campaigns API, and registers no `/goon campaign`, `/goon checkins`, or
-`/goon welcome`. **Every outbound DM
+no campaigns API, and registers no `/goon campaign`, `/goon checkins`,
+`/goon welcome`, or `/goon hangars`. **Every outbound DM
 starts from a command, and every broadcast from a preview naming its
 recipients.** Nothing goes out on a timer, on a member joining, or on a sign-in
 waiting for review. DMs to the command's own caller (setup and channel
@@ -833,7 +846,7 @@ scripts, `/hangar guide`, `/goon review`) and replies inside a conversation the
 recipient started (Start, Stop, a typed answer) are the only other DMs; plugins
 other than Scripts and Campaigns (IdleRPG's `!transfer`) can't DM at all
 (`Community#plug` drops their `whisper` events). A broadcast (`/goon campaign`,
-`/goon checkins`, `/goon welcome`, `npm run campaigns:*`, or the token-gated
+`/goon checkins`, `/goon welcome`, `/goon hangars`, `npm run campaigns:*`, or the token-gated
 API) is a Doorman preview first: `POST …/campaigns/<id>/preview` returns an
 8-hex preview `id` and `recipients` (display names, "Name (@username)" when the
 handle differs; never ids), and keeps that list privately (`approvals` in the
@@ -982,6 +995,24 @@ Stop (`Welcome#halt`) cancels welcomes still scheduled, sending, or paused.
 `GET /services/welcome` returns only the delay and window, when it last went
 out and to how many, how many are still going out, and how many were welcomed
 (no names or ids).
+**Hangar refresh** (`contracts/hangar-refresh.json`, `functions/hangarRefresh.js`,
+`services/hangarRefresh.js`, Fabric Store `stores/hangars`, `GOON_HANGARS_STORE`)
+is the DM asking G00N SQUAD members to re-export their hangar after a sale: a
+staff campaign (title `Update your hangar`) whose message says IAE is wrapping
+up and how to run `/hangar import`, with a Start button for `hangar-import`.
+Nothing goes out on its own. Someone with Manage Server runs `/goon hangars`
+(registered only while campaigns and hangar sync both run, refused in other
+servers) and previews, by name, who is still due: not already asked this round
+(Doorman deliveries for that title, cancelled ones don't count), and no import
+on or after `since` (unset `since` means an import never counts as current, so
+every member is asked once). The list is most stale first (never imported, then
+the oldest import). Send reaches exactly that preview; past the staff cap, this
+Send is the first slice and the next preview is the rest. Other managers can
+preview. Send is remaeus only. Stop (`HangarRefresh#halt`) cancels a round
+still going out, and those members are due again. `GET /services/hangars`
+returns the cutoff, when it last went out and to how many, how many were asked,
+and how many are still going out (no names or ids). The admin page shows the
+same counts.
 **Activity** (`services/activity.js`, Fabric Store `stores/activity`,
 `GOON_ACTIVITY_STORE`) is when each member of the home server
 (`discord.guildId`) last posted: author ids and times only, never content or
@@ -1336,8 +1367,11 @@ pulled from the Chrome Web Store and now installs only in Firefox
 (addons.mozilla.org `hangar-export`); it adds Export to the RSI pledges page
 and saves a .json and a .csv. `/hangar guide` starts the `hangar-import` DM
 script (`contracts/scripts/hangar-import.json`, no `requires`, so `/goon
-campaign` may offer it): what is kept, 2FA, the browser, installing, exporting,
-and `/rsi claim` when the member holds no `rsi:` account (`context.rsiHandle`).
+campaign` may offer it). The first step asks whether Hangar Export is already
+in Firefox; Yes jumps to the export, No keeps the install path (what is kept,
+2FA, the browser, installing). `/rsi claim` comes before the import when the
+member holds no `rsi:` account (`context.rsiHandle`). `/goon hangars` sends
+that same script after a sale (see Hangar refresh, above).
 `/hangar import file:<.json>` (attachment, ≤ 5 MB, downloaded from Discord's
 CDN) takes the export only for an `rsi:` handle the caller holds (otherwise the
 claim link reply), and replaces that handle's ships. The file is `{ type:
@@ -1357,8 +1391,8 @@ shows the caller's last import. `GET /services/hangar` is fleet totals only
 `updatedAt`; no names, handles, or ids), shown on `/services/rsi`;
 `GET /services/hangar/members` (per member: display name, handle, ships,
 import time) needs `Authorization: Bearer $GOON_SCRIPTS_TOKEN` (404 without
-it). Settings: `hangar.{enabled,path}`. Tests: `tests/rsiClaim.js`,
-`tests/hangar.js`.
+it). Settings: `hangar.{enabled,path}`, `hangars.path`. Tests: `tests/rsiClaim.js`,
+`tests/hangar.js`, `tests/hangarRefresh.js`.
 
 GoonCitizen release docs: `star-citizen-live/AGENTS.md`. Hub/core:
 `docs/PRODUCTION*.md`. Human call for GoonCitizen contributors (not this zipper):

@@ -54,6 +54,12 @@ const REVIEW_PENDING_KEY = '/reviews/pending';
 const REVIEW_DECISIONS = ['approved', 'denied'];
 // A merge keeps the better of the two members' reviews.
 const REVIEW_RANK = { approved: 3, pending: 2, denied: 1 };
+// Passport used to sign every site in with the account's one identity key;
+// it now signs each site with a key derived for it (@fabric/core
+// pairwiseIdentityKey), so a returning member brings a key this site has not
+// seen. The migration marks members who signed in the old way until they
+// link a new key (see Members#_migratePassportSiteKeys).
+const PASSPORT_SITE_KEYS_KEY = '/migrations/passport-site-keys';
 
 function sha256 (value) {
   return crypto.createHash('sha256').update(String(value)).digest('hex');
@@ -124,7 +130,8 @@ function compact (object) {
  */
 function publicMember (member, via, review, admin) {
   if (!member) return null;
-  return Object.assign({
+  const relink = member.passportRelink ? { passportRelink: true } : {};
+  return Object.assign(relink, {
     id: member.id,
     provider: via || null,
     displayName: member.displayName || null,
@@ -156,7 +163,7 @@ function accountView (account) {
   const profile = account.profile || {};
   let label = account.id;
   if (account.platform === 'discord') label = profile.username ? `@${profile.username}` : 'Discord account';
-  else if (account.platform === 'fabric') label = `${account.id.slice(0, 8)}…${account.id.slice(-6)}`;
+  else if (account.platform === 'fabric') label = `${account.id.slice(0, 8)}…${account.id.slice(-6)}${profile.accountKey ? ' (Passport, before per-site keys)' : ''}`;
   else if (account.platform === 'rsi') label = account.id;
   return {
     key: account.key,
@@ -333,6 +340,7 @@ class Members extends EventEmitter {
       verbosity: 1
     });
     await startStore(this.store);
+    await this._migratePassportSiteKeys();
     await this._sweepExpired();
     this._sweeper = setInterval(() => { this._sweepExpired(); }, SWEEP_EVERY_MS);
     if (this._sweeper.unref) this._sweeper.unref();
@@ -361,6 +369,73 @@ class Members extends EventEmitter {
 
   // Member writes read, change, and save whole records; one at a time keeps a
   // merge from racing a link or a login.
+  /**
+   * One-time migration for per-site Passport keys. Every member with a
+   * Passport sign-in from before (an account key, `via` passport or legacy)
+   * is marked `passportRelink` and that account `profile.accountKey`. Nothing
+   * is removed: the old key stays linked, so officer records, signed votes,
+   * and escrow keys that name it still resolve to the member. The mark clears
+   * when the member links a key Passport derived for this site
+   * ({@link Members#_settlePassportRelink}). Runs once; the record keeps the
+   * counts and how many members are still to come back.
+   * @returns {Promise<Object>} the migration record
+   */
+  async _migratePassportSiteKeys () {
+    const done = await this._read(PASSPORT_SITE_KEYS_KEY);
+    if (done && done.at) {
+      this._passportRelinkRemaining = Number(done.remaining) || 0;
+      return done;
+    }
+    const ids = [];
+    for await (const key of this.store.db.keys({ gte: '/members/', lt: '/members0' })) ids.push(String(key).slice('/members/'.length));
+    const record = { at: new Date().toISOString(), members: 0, withDiscord: 0, passportOnly: 0, remaining: 0 };
+    for (const id of ids) {
+      await this._serial(async () => {
+        // A member saved before accounts is adopted first, so its key is counted once.
+        const member = MEMBER_ID_RE.test(id) ? await this._read(`/members/${id}`) : await this._resolve(id);
+        if (!member || member.mergedInto || !Array.isArray(member.accounts) || member.passportRelink) return;
+        const old = member.accounts.filter((account) => account.platform === 'fabric' && (account.via === 'passport' || account.via === 'legacy'));
+        if (!old.length) return;
+        for (const account of old) account.profile = Object.assign({}, account.profile || {}, { accountKey: true });
+        member.passportRelink = record.at;
+        member.log = (member.log || []).concat({ type: 'passport-site-keys', accounts: old.map((account) => account.key), at: record.at });
+        await this._save(member);
+        record.members++;
+        if (member.accounts.some((account) => account.platform === 'discord')) record.withDiscord++;
+        else record.passportOnly++;
+      });
+    }
+    record.remaining = record.members;
+    await this.store.set(PASSPORT_SITE_KEYS_KEY, record);
+    this._passportRelinkRemaining = record.remaining;
+    this.emit('log', 'MEMBERS', `Passport per-site keys: ${record.members} member(s) to bring back (${record.withDiscord} with Discord, ${record.passportOnly} Passport only)`);
+    return record;
+  }
+
+  /**
+   * Clear a member's `passportRelink` once it holds a Passport key that is
+   * not one of the old account keys, and count them as back.
+   * @private
+   * @param {Object} member
+   * @returns {Promise<Object>} the member
+   */
+  async _settlePassportRelink (member) {
+    if (!member || !member.passportRelink) return member;
+    const fresh = (member.accounts || []).some((account) => account.platform === 'fabric' && account.via === 'passport' && !(account.profile && account.profile.accountKey));
+    if (!fresh) return member;
+    delete member.passportRelink;
+    member.log = (member.log || []).concat({ type: 'passport-relinked', at: new Date().toISOString() });
+    await this._save(member);
+    const record = await this._read(PASSPORT_SITE_KEYS_KEY);
+    if (record && record.at) {
+      record.remaining = Math.max(0, (Number(record.remaining) || 0) - 1);
+      await this.store.set(PASSPORT_SITE_KEYS_KEY, record);
+      this._passportRelinkRemaining = record.remaining;
+    }
+    this.emit('log', 'MEMBERS', `Passport relinked for ${member.id}; ${this._passportRelinkRemaining || 0} to go`);
+    return member;
+  }
+
   _serial (fn) {
     const run = this._queue.then(fn, fn);
     this._queue = run.catch(() => {});
@@ -620,6 +695,7 @@ class Members extends EventEmitter {
     const merged = !!owner && owner.id !== member.id;
     if (merged) member = await this._merge(member, owner);
     member = await this._attach(member, parsed, opts);
+    member = await this._settlePassportRelink(member);
     return { member, merged };
   }
 
@@ -1360,6 +1436,7 @@ class Members extends EventEmitter {
     let member;
     let merged = false;
     let via;
+    let returning = false;
     if (current) {
       ({ member, merged } = await this.link(current.member.id, parsed.key, { via: 'passport', profile, legacy }));
       via = current.via;
@@ -1367,12 +1444,18 @@ class Members extends EventEmitter {
         member = await this.setEscrowKey(member.id, parsed.key, { pubkey: verified.cosigner.pubkey, network: verified.network });
       }
     } else {
+      const known = await this.memberFor(parsed.key, { legacy });
       member = await this.memberFor(parsed.key, { create: true, via: 'passport', profile, legacy });
       member = await this._refresh(member.id, { login: true });
       via = 'passport';
       this._setSessionCookie(req, res, await this._createSession(member.id, via));
+      // A key this site has never seen, while members who signed in the old
+      // way are still to come back: it may be one of them. The page offers
+      // Discord, whose link merges this profile into theirs.
+      if (!known && this._passportRelinkRemaining > 0) returning = true;
     }
     return sendJson(res, 200, Object.assign({ ok: true, member: this._view(member, via), merged },
+      returning ? { returning: true } : {},
       current ? { linked: 'fabric' } : {},
       verified.cosigner ? { escrowKey: { network: verified.network } } : {}));
   }

@@ -11,6 +11,7 @@ const {
   normalizeHubOrigin,
   shouldProxyHubApi
 } = require('../functions/hubApiProxy');
+const { createSameOriginWrites } = require('../functions/sameOriginWrites');
 const Members = require('./members');
 const Events = require('./events');
 const Operations = require('./operations');
@@ -24,6 +25,7 @@ const Clips = require('./clips');
 const Commands = require('./commands');
 const Checkins = require('./checkins');
 const Welcome = require('./welcome');
+const HangarRefresh = require('./hangarRefresh');
 const Reviews = require('./reviews');
 const Admin = require('./admin');
 const CampaignDesk = require('./campaignDesk');
@@ -42,6 +44,8 @@ const Hangar = require('./hangar');
 const Schedule = require('./schedule');
 const GoonSite = require('../types/GoonSite');
 const pageMeta = require('../functions/pageMeta');
+const { documentPolicy } = require('../functions/contentPolicy');
+const { createSecurityHeaders } = require('../functions/securityHeaders');
 const { assertStoreOpen } = require('../functions/startStore');
 const { resolveDiscordClientSecret } = require('../functions/resolveDiscordToken');
 const createDiscordDirectory = require('../functions/discordDirectory');
@@ -99,9 +103,10 @@ function envHttpPort () {
 }
 
 /**
- * Public goon.vc zipper: serve the GoonSPA HTML site and reverse-proxy the
- * Hub API paths Passport / GoonCitizen login need. Not a Fabric Hub, not
- * LiveRelay — those live at hub.fabric.pub and relay.goon.vc.
+ * Public goon.vc site. PERMAFLEET Public (`mode: 'public'`) serves the GoonSPA
+ * and reverse-proxies the Hub API paths Passport / GoonCitizen login need.
+ * Org mode listens as a Fabric node, coordinates WebRTC for this origin, and
+ * signs one alliance org's vote. Not LiveRelay — that stays on relay.goon.vc.
  */
 class GoonVC {
   /**
@@ -237,9 +242,6 @@ class GoonVC {
     const spa = new GoonSite(this.settings.site || {}).spa;
     const site = spa.metaSite();
     const pages = spa.pages().map((page) => Object.assign({}, page, { tags: pageMeta.renderMetaTags(page, site) }));
-    const loginPath = String(spa._site('loginPath') || '/sessions').toLowerCase();
-    const adminPath = String(spa._site('adminPath') || '/admin').toLowerCase();
-    const campaignsPath = String(spa._site('campaignsPath') || '/campaigns').toLowerCase();
     const stores = [
       [() => this.presence, pageMeta.findPage(pages, spa._site('idlerpgPath'))],
       [() => this.tournaments, pageMeta.findPage(pages, spa._site('tournamentsPath'))],
@@ -261,11 +263,14 @@ class GoonVC {
       return null;
     };
     const file = path.join(assets, 'index.html');
-    let cached = { mtimeMs: -1, html: null };
+    let cached = { mtimeMs: -1, html: null, policy: null };
     const shell = () => {
       const stat = fs.statSync(file);
-      if (stat.mtimeMs !== cached.mtimeMs) cached = { mtimeMs: stat.mtimeMs, html: fs.readFileSync(file, 'utf8') };
-      return cached.html;
+      if (stat.mtimeMs !== cached.mtimeMs) {
+        const html = fs.readFileSync(file, 'utf8');
+        cached = { mtimeMs: stat.mtimeMs, html, policy: documentPolicy(html) };
+      }
+      return cached;
     };
     return (req, res, next) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return next();
@@ -276,19 +281,18 @@ class GoonVC {
       const serve = (page) => {
         if (!page) return next();
         let html;
+        let policy;
         try {
-          html = shell();
+          ({ html, policy } = shell());
         } catch (_) {
           return next();
         }
         res.statusCode = 200;
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.setHeader('Cache-Control', 'no-cache');
-        // Another site must not frame the login page or the operator panel.
-        const framed = (req.path.replace(/\/+$/, '') || '/').toLowerCase();
-        if (framed === loginPath || framed === adminPath || framed === campaignsPath) {
-          res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
-        }
+        // Only this origin's scripts and the document's own hashed inline
+        // scripts run; nothing frames any page (functions/contentPolicy.js).
+        res.setHeader('Content-Security-Policy', policy);
         if (req.method === 'HEAD') return res.end();
         res.end(pageMeta.injectMeta(html, page.tags, page.title));
       };
@@ -380,6 +384,7 @@ class GoonVC {
   }
 
   async _start () {
+    const hubProxy = !(this.settings.hub && this.settings.hub.proxy === false);
     const hubs = createHubList(this._hubOrigins());
     const assets = this.settings.assets
       || path.resolve(__dirname, '..', 'assets');
@@ -560,6 +565,18 @@ class GoonVC {
     this.welcome.on('error', (...parts) => this.emit('error', ...parts));
     await this.welcome.start();
 
+    const hangarRefreshSettings = this.settings.hangars || {};
+    this.hangars = new HangarRefresh({
+      path: hangarRefreshSettings.path || './stores/hangars',
+      community: this.community,
+      members: this.members,
+      hangar: this.hangar,
+      contract: hangarRefreshSettings.contract
+    });
+    this.hangars.on('log', (...parts) => this.emit('log', ...parts));
+    this.hangars.on('error', (...parts) => this.emit('error', ...parts));
+    await this.hangars.start();
+
     this.reviews = new Reviews({
       members: this.members,
       community: this.community,
@@ -576,6 +593,7 @@ class GoonVC {
       community: this.community,
       checkins: this.checkins,
       welcome: this.welcome,
+      hangars: this.hangars,
       reviews: this.reviews,
       events: this.events,
       officerOf: (member) => reviewOfficers.officerSymbols(member),
@@ -668,10 +686,12 @@ class GoonVC {
       bounties: () => this.bounties,
       checkins: this.checkins,
       welcome: this.welcome,
+      hangars: this.hangars,
       reviews: this.reviews,
       hangar: this.hangar,
       schedule: this.schedule,
       clips: () => this.clips,
+      agent: this.settings.agent || null,
       siteUrl: spa._site('siteUrl'),
       clipsPath: spa._site('clipsPath'),
       rsiPath: spa._site('rsiClaimPath'),
@@ -727,6 +747,10 @@ class GoonVC {
       members: this.members,
       discordGuilds,
       publish: (frame) => this.fabric.publish(frame),
+      org: allianceSettings.org || null,
+      federations: allianceSettings.federations === true,
+      votes: allianceSettings.votes === true,
+      federationOrigin: allianceSettings.federationOrigin || null,
       bridge: Object.assign({ origin: spa._site('siteUrl') }, allianceSettings.bridge || {})
     });
     this.alliance.on('log', (...parts) => this.emit('log', ...parts));
@@ -799,13 +823,22 @@ class GoonVC {
       static: { index: false },
       jsonRpc: { enabled: false },
       cors: true,
+      // No page of this site is meant to be framed, by anyone (production
+      // Caddy sends X-Frame-Options: DENY too). /sessions, /admin and
+      // /campaigns set the same policy themselves in pageMeta.
+      security: { frameAncestors: "frame-ancestors 'none'" },
       sitemap: { enabled: true },
       middlewares: {
+        // A write that carries a cookie must come from a page on this origin
+        // (functions/sameOriginWrites.js). Hub API paths never forward cookies.
+        sameOriginWrites: createSameOriginWrites({ exempt: shouldProxyHubApi }),
         restorePath: this._restorePathMiddleware(),
         pageMeta: this._pageMetaMiddleware(assets),
-        hubApi: createHubApiMiddleware(hubs, {
-          timeoutMs: this.settings.hub && this.settings.hub.timeoutMs
-        }),
+        hubApi: hubProxy
+          ? createHubApiMiddleware(hubs, {
+            timeoutMs: this.settings.hub && this.settings.hub.timeoutMs
+          })
+          : (req, res, next) => next(),
         members: this.members.middleware(),
         admin: this.admin.middleware(),
         campaigns: this.campaignDesk.middleware(),
@@ -820,6 +853,7 @@ class GoonVC {
         activity: this.activity.middleware(),
         checkins: this.checkins.middleware(),
         welcome: this.welcome.middleware(),
+        hangars: this.hangars.middleware(),
         clips: this.clips.middleware(),
         fabric: this.fabric.middleware(),
         alliance: this.alliance.middleware(),
@@ -835,6 +869,8 @@ class GoonVC {
     const peer = this.members.passportPeer();
     if (peer && typeof this.http.attachPassportPeer === 'function') this.http.attachPassportPeer(peer);
     // HTTPServer mounts its own middleware (and express.static) in start().
+    // nosniff and no X-Powered-By on every response, static files included.
+    this.http.express.use(createSecurityHeaders());
     this.http.express.use(this._canonicalPathMiddleware());
     this.http.express.use(this._clientScriptCacheMiddleware());
     this.http.on('debug', (...parts) => this.emit('debug', ...parts));
@@ -842,14 +878,32 @@ class GoonVC {
     this.http.on('log', (...parts) => this.emit('log', ...parts));
 
     await this.http.start();
+    if (this.settings.webrtc === true) {
+      require('../functions/webrtcCoordinator').attachWebRtcCoordinator(this.http);
+    }
     await assertStoreOpen(this.http.localStore);
-    this.emit('log', 'GOON.VC', `HTML site on ${listenHost}:${port}; Hub APIs → ${hubs.origins.join(', ')}`);
+    const mode = this.settings.mode === 'org' ? 'org' : (this.settings.mode === 'public' ? 'PERMAFLEET Public' : null);
+    const run = this.settings.run || {};
+    const features = run.features || {};
+    if (mode) {
+      const fabricWhere = features.fabricNode
+        ? `fabric listen ${(run.fabric && run.fabric.interface) || '0.0.0.0'}:${(run.fabric && run.fabric.port) || 7777}`
+        : 'fabric dial';
+      this.emit('log', 'GOON.VC', [
+        `mode ${mode}`,
+        fabricWhere,
+        run.org ? `org ${run.org}` : null,
+        `webrtc ${features.webrtc ? 'on' : 'off'}`,
+        `node ${this.fabric && this.fabric.pubkey}`
+      ].filter(Boolean).join('; '));
+    }
+    this.emit('log', 'GOON.VC', `HTML site on ${listenHost}:${port}; Hub APIs → ${hubProxy ? hubs.origins.join(', ') : 'this process'}`);
     return this;
   }
 
   async stop () {
     const errors = [];
-    for (const service of [this.http, this.bounties, this.market, this.redArmy, this.alliance, this.fabric, this.commands, this.schedule, this.tournaments, this.leagues, this.leaderboard, this.reviews, this.welcome, this.checkins, this.activity, this.clips, this.hangar, this.members, this.events, this.presence, this.community, this.operations]) {
+    for (const service of [this.http, this.bounties, this.market, this.redArmy, this.alliance, this.fabric, this.commands, this.schedule, this.tournaments, this.leagues, this.leaderboard, this.reviews, this.hangars, this.welcome, this.checkins, this.activity, this.clips, this.hangar, this.members, this.events, this.presence, this.community, this.operations]) {
       if (!service || typeof service.stop !== 'function') continue;
       try {
         await service.stop();

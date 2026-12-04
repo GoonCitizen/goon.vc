@@ -10,6 +10,7 @@ const {
   isMailboxSafeOrigin
 } = require('../functions/hubApiProxy');
 const GoonVC = require('../services/goon.vc');
+const { documentPolicy } = require('../functions/contentPolicy');
 
 describe('goon.vc', function () {
   describe('Hub API zipper', function () {
@@ -59,6 +60,8 @@ describe('goon.vc', function () {
       const stub = http.createServer((req, res) => {
         res.setHeader('Content-Type', 'application/json');
         res.setHeader('Set-Cookie', 'goon.member=planted; Path=/');
+        res.setHeader('Content-Security-Policy', 'frame-ancestors *');
+        res.setHeader('X-Frame-Options', 'ALLOWALL');
         res.end(JSON.stringify({ ok: true, echoed: req.url, cookie: req.headers.cookie || null }));
       });
       await new Promise((resolve) => stub.listen(0, '127.0.0.1', resolve));
@@ -83,7 +86,7 @@ describe('goon.vc', function () {
           }, (res) => {
             const chunks = [];
             res.on('data', (c) => chunks.push(c));
-            res.on('end', () => resolve({ status: res.statusCode, setCookie: res.headers['set-cookie'], body: Buffer.concat(chunks).toString('utf8') }));
+            res.on('end', () => resolve({ status: res.statusCode, setCookie: res.headers['set-cookie'], headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
           });
           req.on('error', reject);
           req.end(JSON.stringify({ origin: 'http://127.0.0.1' }));
@@ -92,6 +95,9 @@ describe('goon.vc', function () {
         assert.strictEqual(JSON.parse(body.body).ok, true);
         assert.strictEqual(JSON.parse(body.body).cookie, null, 'the member session never reaches the Hub');
         assert.strictEqual(body.setCookie, undefined, 'a Hub cannot set a goon.vc cookie');
+        assert.strictEqual(body.headers['content-security-policy'], "default-src 'none'; frame-ancestors 'none'; sandbox", 'a Hub cannot set this origin\'s content or framing policy');
+        assert.strictEqual(body.headers['x-frame-options'], undefined);
+        assert.strictEqual(body.headers['x-content-type-options'], 'nosniff');
         const skipped = await new Promise((resolve, reject) => {
           http.get({
             hostname: '127.0.0.1',
@@ -297,6 +303,7 @@ describe('goon.vc HTTP', function () {
       activity: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-activity-test-')), sync: false },
       checkins: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-checkins-test-')) },
       welcome: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-welcome-test-')) },
+      hangars: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-hangars-test-')) },
       hangar: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-hangar-test-')) },
       clips: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-clips-test-')), poll: false },
       fabric: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-fabric-test-')) },
@@ -1280,6 +1287,49 @@ describe('goon.vc HTTP', function () {
     assert.strictEqual(res.location, '/operations/PERMAFLEET');
   });
 
+  it('refuses a cookie-bearing write from a sibling host, and allows it from this origin', async function () {
+    const post = (origin) => new Promise((resolve, reject) => {
+      const req = http.request({
+        hostname: '127.0.0.1',
+        port: sitePort,
+        path: '/services/bounties',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: 'goon.member=whatever', Origin: origin }
+      }, (incoming) => {
+        const chunks = [];
+        incoming.on('data', (c) => chunks.push(c));
+        incoming.on('end', () => resolve({ status: incoming.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
+      });
+      req.on('error', reject);
+      req.end('target=someone&reward=1000');
+    });
+    const sibling = await post('https://relay.goon.vc');
+    assert.strictEqual(sibling.status, 403);
+    assert.strictEqual(JSON.parse(sibling.body).error, 'Cross-origin request refused');
+    const own = await post(`http://127.0.0.1:${sitePort}`);
+    assert.notStrictEqual(own.status, 403, 'a page on this origin reaches the service');
+  });
+
+  it('sends nosniff and no X-Powered-By on pages, static files, and JSON', async function () {
+    const head = (path, accept) => new Promise((resolve, reject) => {
+      http.get({ hostname: '127.0.0.1', port: sitePort, path, headers: { Accept: accept } }, (incoming) => {
+        const chunks = [];
+        incoming.on('data', (c) => chunks.push(c));
+        incoming.on('end', () => resolve({ status: incoming.statusCode, headers: incoming.headers, body: Buffer.concat(chunks).toString('utf8') }));
+      }).on('error', reject);
+    });
+    for (const [path, accept] of [['/', 'text/html'], ['/fonts/fonts.css', 'text/css'], ['/fonts/rajdhani-latin-400-normal.woff2', '*/*'], ['/services/members', 'application/json'], ['/no-such-page', 'text/html']]) {
+      const res = await head(path, accept);
+      assert.strictEqual(res.headers['x-content-type-options'], 'nosniff', `${path} is never sniffed`);
+      assert.strictEqual(res.headers['x-powered-by'], undefined, `${path} does not name the stack`);
+    }
+    const css = await head('/fonts/fonts.css', 'text/css');
+    assert.strictEqual(css.status, 200);
+    assert.ok(/^text\/css/.test(css.headers['content-type']), 'nosniff needs the stylesheet labeled as one');
+    const stale = await head('/index.original.html', 'text/html');
+    assert.ok(!/fonts\.(googleapis|gstatic)\.com/.test(stale.body), 'the old home page copy, which called Google Fonts, is gone');
+  });
+
   it('serves the login page at /sessions with Discord and Passport, and no one may frame it', async function () {
     const res = await new Promise((resolve, reject) => {
       http.get({
@@ -1298,7 +1348,8 @@ describe('goon.vc HTTP', function () {
       }).on('error', reject);
     });
     assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.headers['content-security-policy'], "frame-ancestors 'none'");
+    assert.strictEqual(res.headers['content-security-policy'], documentPolicy(res.body));
+    assert.ok(/frame-ancestors 'none'/.test(res.headers['content-security-policy']));
     assert.ok(res.body.includes('id="login-page"'));
     assert.ok(res.body.includes('id="login-discord"'));
     assert.ok(res.body.includes('id="login-passport"'));
@@ -1312,11 +1363,23 @@ describe('goon.vc HTTP', function () {
     assert.ok(!res.body.includes('member-login'));
 
     const home = await fetchJson('/', { headers: { Accept: 'text/html' } });
-    assert.ok(!home.headers['content-security-policy'], 'the home page stays frameable');
+    const homePolicy = home.headers['content-security-policy'];
+    assert.ok(/(^|; )frame-ancestors 'none'(;|$)/.test(homePolicy), 'no page of the site may be framed');
+    assert.ok(/(^|; )object-src 'none'(;|$)/.test(homePolicy));
+    assert.ok(/(^|; )base-uri 'none'(;|$)/.test(homePolicy));
+    assert.ok(!/unsafe-inline|unsafe-eval/.test(homePolicy), 'no inline script runs unless hashed');
+    const scriptSources = homePolicy.split('; ').find((d) => d.startsWith('script-src ')).split(' ').slice(1);
+    const inline = [...home.body.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].filter((m) => !/\bsrc=/.test(m[1] || ''));
+    assert.ok(inline.length > 0);
+    for (const m of inline) {
+      const hash = `'sha256-${require('crypto').createHash('sha256').update(m[2], 'utf8').digest('base64')}'`;
+      assert.ok(scriptSources.includes(hash), 'every inline script the page serves is allowed by its hash');
+    }
+    assert.ok(/(^|; )form-action 'self' https:\/\/docs\.google\.com(;|$)/.test(homePolicy), 'the squadron application may post to its Google Form');
 
     const adminPage = await fetchJson('/admin', { headers: { Accept: 'text/html' } });
     assert.strictEqual(adminPage.status, 200);
-    assert.strictEqual(adminPage.headers['content-security-policy'], "frame-ancestors 'none'");
+    assert.strictEqual(adminPage.headers['content-security-policy'], homePolicy);
     assert.ok(adminPage.body.includes('id="admin-page"'));
     assert.ok(adminPage.body.includes('Organization setup'));
     assert.ok(adminPage.body.includes('<title>Admin — GOON SQUAD</title>'));
@@ -1327,7 +1390,7 @@ describe('goon.vc HTTP', function () {
 
     const campaignsPage = await fetchJson('/campaigns', { headers: { Accept: 'text/html' } });
     assert.strictEqual(campaignsPage.status, 200);
-    assert.strictEqual(campaignsPage.headers['content-security-policy'], "frame-ancestors 'none'");
+    assert.strictEqual(campaignsPage.headers['content-security-policy'], homePolicy);
     assert.ok(campaignsPage.body.includes('id="campaigns-page"'));
     assert.ok(campaignsPage.body.includes('<title>Campaigns — GOON SQUAD</title>'));
     assert.match(campaignsPage.body, /<script src="\/scripts\/campaigns\.js\?v=[0-9a-f]{12}" defer><\/script>/);
@@ -1337,7 +1400,7 @@ describe('goon.vc HTTP', function () {
   });
 
   it('issues Passport challenges for the site origin without a Hub', async function () {
-    const { readChallenge } = require('@fabric/core/functions/passport');
+    const { readChallenge } = require('@fabric/core/types/passport');
     const res = await fetchJson('/services/members/passport/challenges', { method: 'POST', headers: { Accept: 'application/json' } });
     assert.strictEqual(res.status, 200, JSON.stringify(res.json));
     const read = readChallenge(res.json.challenge);
@@ -1577,6 +1640,7 @@ describe('goon.vc page paths', function () {
       activity: { path: path.join(root, 'activity'), sync: false },
       checkins: { path: path.join(root, 'checkins') },
       welcome: { path: path.join(root, 'welcome') },
+      hangars: { path: path.join(root, 'hangars') },
       hangar: { path: path.join(root, 'hangar') },
       clips: { path: path.join(root, 'clips'), poll: false },
       fabric: { path: path.join(root, 'fabric') },

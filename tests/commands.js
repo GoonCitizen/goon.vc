@@ -14,6 +14,7 @@ const Market = require('../services/market');
 const Members = require('../services/members');
 const Presence = require('../services/presence');
 const elo = require('../functions/elo');
+const { AURA_AGENT_ID } = require('../functions/sensemakerAgent');
 const GUILD = '1190527980120850493';
 const VOICE = '1236721094153732276';
 const KERSA = { id: '111111111111111111', username: 'kersa', globalName: 'Kersa' };
@@ -185,7 +186,7 @@ describe('Discord application commands', function () {
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepStrictEqual(discord.created.map((command) => command.name), ['1v1', 'vote', 'help']);
     assert.strictEqual(discord.client.listenerCount('interactionCreate'), 1);
-    const inBotDms = new Set(['rsi', 'hangar', 'idlerpg', '1v1', 'vote', 'bounty']);
+    const inBotDms = new Set(['rsi', 'hangar', 'idlerpg', '1v1', 'vote', 'bounty', 'agent']);
     for (const definition of Commands.DEFINITIONS) {
       if (definition.name === 'market' || definition.name === 'help') assert.deepStrictEqual(definition.contexts, [0, 1, 2], `/${definition.name} runs anywhere`);
       else if (inBotDms.has(definition.name)) assert.deepStrictEqual(definition.contexts, [0, 1], `/${definition.name} also runs in the bot’s DMs`);
@@ -845,6 +846,114 @@ describe('Discord application commands', function () {
       assert.strictEqual(refused.replies[0].content, 'You need the Manage Server permission to manage welcome DMs.');
       const missing = await run(new Commands({ members, community, register: false }));
       assert.strictEqual(missing.replies[0].content, 'Welcome DMs are not running right now.');
+    });
+  });
+
+  describe('/goon hangars', function () {
+    /** Stands in for services/hangarRefresh.js. */
+    class FakeHangars {
+      constructor () {
+        this.available = true;
+        this.guildId = GUILD;
+        this.sending = 0;
+        this.shown = null;
+        this.changes = [];
+      }
+
+      status () {
+        return { available: true, since: '2026-11-01T00:00:00.000Z', sending: this.sending };
+      }
+
+      async preview () {
+        this.shown = 'cccccccc';
+        return {
+          id: this.shown,
+          status: this.status(),
+          title: 'Update your hangar',
+          message: '**IAE is wrapping up.**\nExport again.',
+          reach: 2,
+          waiting: 4,
+          recipients: ['Nova — never', 'Old — synced 2026-09-01'],
+          current: 3,
+          asked: 5,
+          optedOut: 1,
+          script: {
+            id: 'hangar-import',
+            title: 'Sync your hangar',
+            questions: [{ say: 'Do you already have Hangar Export in Firefox?', options: ['Yes, I can export', 'No, walk me through it'], optional: false }]
+          }
+        };
+      }
+
+      async send ({ preview, by }) {
+        if (preview !== this.shown) throw Object.assign(new Error('This preview is out of date. Run `/goon hangars` again to see who it reaches now.'), { status: 409 });
+        this.changes.push({ send: preview, by });
+        this.shown = null;
+        this.sending = 1;
+        return { campaign: 'abcdefabcdef', reach: 2, status: 'sending' };
+      }
+
+      async halt ({ by }) {
+        this.changes.push({ halt: true, by });
+        this.sending = 0;
+        return { cancelled: 4 };
+      }
+    }
+
+    const run = async (commands, options = {}) => {
+      const call = interaction(Object.assign({ name: 'goon', subcommand: 'hangars', user: KERSA, member: { displayName: 'Kersa' }, permissions: 32n }, options));
+      await commands.handle(call);
+      return call;
+    };
+    const press = async (commands, customId, user = KERSA, guildId = GUILD) => {
+      const call = interaction({ user, customId, guildId, member: { displayName: 'Kersa' } });
+      await commands.handle(call);
+      return call;
+    };
+
+    it('is offered only while a hangar refresh can run', function () {
+      const names = (hangars) => new Commands({ community: { campaigns: {} }, hangars, register: false }).definitions
+        .find((definition) => definition.name === 'goon').options.map((option) => option.name);
+      assert.deepStrictEqual(names(new FakeHangars()), ['campaign', 'hangars']);
+      assert.deepStrictEqual(names(Object.assign(new FakeHangars(), { available: false })), ['campaign']);
+      const goon = new Commands({ community: { campaigns: {} }, hangars: new FakeHangars(), register: false }).definitions.find((definition) => definition.name === 'goon');
+      assert.ok(goon.options.find((option) => option.name === 'hangars').description.length <= 100);
+    });
+
+    it('previews the DM and everyone it reaches, most stale first, then sends only that preview', async function () {
+      const hangars = new FakeHangars();
+      const community = { campaigns: {}, can: async (userId) => userId === KERSA.id };
+      const commands = new Commands({ members, community, hangars, register: false });
+      const call = await run(commands);
+      const preview = call.replies[0];
+      assert.ok(preview.content.startsWith('**Hangar refresh preview.** Nothing has been sent.\n\nSend DMs this to the **2** members named below, most stale first'), preview.content);
+      assert.ok(preview.content.includes('4 more members stay due for the next batch.'), preview.content);
+      assert.ok(preview.content.includes('Each member is asked once this round.'), preview.content);
+      assert.deepStrictEqual(preview.embeds.map((embed) => embed.title), ['The hangar DM', 'Start opens: Sync your hangar']);
+      assert.ok(preview.embeds[0].description.startsWith('Reaches **2** members, most stale first (synced before 2026-11-01); skipping 3 already updated, 5 already asked, 1 opted out.\n\n**To:** Nova — never, Old — synced 2026-09-01.'), preview.embeds[0].description);
+      assert.deepStrictEqual(preview.files.map((file) => file.attachment.toString('utf8')), ['Update your hangar (2)\n1. Nova — never\n2. Old — synced 2026-09-01\n']);
+      assert.deepStrictEqual(preview.components[0].components.map((button) => [button.label, button.custom_id]), [['Send to 2 members', 'hangars:send:cccccccc'], ['Cancel', 'hangars:cancel']]);
+      assert.strictEqual(hangars.changes.length, 0, 'nothing is sent from the preview');
+
+      const stranger = await press(commands, 'hangars:send:cccccccc', REF);
+      assert.strictEqual(stranger.followUps[0].content, 'You need the Manage Server permission to manage hangar refresh.');
+      const elsewhere = await press(commands, 'hangars:send:cccccccc', KERSA, '1236721094153700000');
+      assert.strictEqual(elsewhere.followUps[0].content, 'Hangar refresh is run from the G00N SQUAD server.');
+      const forged = await press(commands, 'hangars:send:dddddddd');
+      assert.ok(forged.followUps[0].content.startsWith('This preview is out of date.'));
+      const sent = await press(commands, 'hangars:send:cccccccc');
+      assert.strictEqual(sent.replies[0].content, 'Sending to **2** of the members you previewed now, most stale first, one DM every few seconds. Nothing more goes out until someone runs `/goon hangars` and presses Send again.');
+      assert.deepStrictEqual(hangars.changes, [{ send: 'cccccccc', by: 'Kersa' }]);
+
+      const again = await run(commands);
+      assert.deepStrictEqual(again.replies[0].components[0].components.map((button) => button.custom_id), ['hangars:send:cccccccc', 'hangars:stop', 'hangars:cancel']);
+      const stopped = await press(commands, 'hangars:stop');
+      assert.strictEqual(stopped.replies[0].content, 'Stopped. 4 hangar DMs that hadn’t gone out yet won’t be sent.');
+
+      const refused = await run(commands, { permissions: 0n });
+      assert.strictEqual(refused.replies[0].content, 'You need the Manage Server permission to manage hangar refresh.');
+      const missing = await run(new Commands({ members, community, register: false }));
+      assert.strictEqual(missing.replies[0].content, 'Hangar refresh is not running right now.');
     });
   });
 
@@ -1593,5 +1702,50 @@ describe('Discord application commands', function () {
       assert.ok(text.includes('<https://goon.vc/clips>'), text);
       assert.ok(!text.includes(VOICE), text);
     });
+  });
+});
+
+describe('/agent', function () {
+  const agent = {
+    origin: 'https://sensemaker.io',
+    id: AURA_AGENT_ID,
+    fetch: async (url, opts) => {
+      agent.last = { url, body: JSON.parse(opts.body) };
+      if (agent.fail) return { ok: false, status: 503, text: async () => '{"error":"down"}' };
+      return { ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: 'The week board lists it.' } }] }) };
+    }
+  };
+
+  it('stays unregistered until an agent is configured', function () {
+    assert.ok(!new Commands({ register: false }).definitions.some((definition) => definition.name === 'agent'));
+    const live = new Commands({ register: false, agent });
+    assert.ok(live.definitions.some((definition) => definition.name === 'agent'));
+    assert.ok(live.definitions.find((definition) => definition.name === 'help').options[0].choices.some((choice) => choice.value === 'agent'));
+  });
+
+  it('posts the agent’s answer in the channel and sends only the question', async function () {
+    const commands = new Commands({ register: false, agent });
+    const call = interaction({ name: 'agent', user: KERSA, strings: { prompt: 'When is the op?' } });
+    await commands.handle(call);
+    assert.strictEqual(call.deferredWith, undefined, 'the answer is posted, not whispered');
+    assert.strictEqual(call.replies[0].content, 'The week board lists it.');
+    assert.strictEqual(call.replies[0].flags, undefined);
+    assert.deepStrictEqual(agent.last.body, {
+      agent: AURA_AGENT_ID,
+      messages: [{ role: 'user', content: 'When is the op?' }]
+    });
+    assert.ok(!JSON.stringify(agent.last).includes(KERSA.id));
+  });
+
+  it('says so when sensemaker.io does not answer', async function () {
+    agent.fail = true;
+    const commands = new Commands({ register: false, agent });
+    const errors = [];
+    commands.on('error', (...parts) => errors.push(parts.join(' ')));
+    const call = interaction({ name: 'agent', user: KERSA, guildId: null, strings: { prompt: 'Hello' } });
+    await commands.handle(call);
+    assert.strictEqual(call.replies[0].content, 'Sensemaker didn’t answer. Try again in a moment.');
+    assert.ok(errors.some((line) => line.includes('/agent')));
+    agent.fail = false;
   });
 });

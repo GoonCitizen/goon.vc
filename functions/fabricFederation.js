@@ -194,7 +194,7 @@ function openFrame (frame) {
  * @returns {string}
  */
 function frameUri (frame) {
-  const { encodeFabricUri } = require('@fabric/core/functions/fabricUri');
+  const { encodeFabricUri } = require('@fabric/core/types/message');
   return encodeFabricUri(Buffer.from(frame, 'hex'), { encoding: 'base64url' });
 }
 
@@ -206,7 +206,7 @@ function frameUri (frame) {
 function frameHex (value) {
   const text = String(value || '').trim();
   if (!/^fabric:/i.test(text)) return text.toLowerCase();
-  const { decodeFabricUri } = require('@fabric/core/functions/fabricUri');
+  const { decodeFabricUri } = require('@fabric/core/types/message');
   const decoded = decodeFabricUri(text);
   if (!decoded || decoded.ok === false || !decoded.buffer) throw new Error((decoded && decoded.error) || 'not a fabric: frame');
   return Buffer.from(decoded.buffer).toString('hex');

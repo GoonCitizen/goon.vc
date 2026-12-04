@@ -423,6 +423,13 @@ function renderLoginScript (props) {
           profileLink.textContent = 'View your profile »';
           profileLine.appendChild(profileLink);
           sessionBox.appendChild(profileLine);
+          if (member.passportRelink) {
+            // Signed in the old way: Passport now gives each site its own key.
+            var relink = document.createElement('p');
+            relink.id = 'login-passport-relink';
+            relink.textContent = 'Passport now signs you in to each site with a key just for that site. Press Passport once to link the new key to this profile, so Passport keeps signing you in here.';
+            sessionBox.appendChild(relink);
+          }
           if (member.admin) {
             var adminLine = document.createElement('p');
             var adminA = document.createElement('a');
@@ -491,7 +498,9 @@ function renderLoginScript (props) {
           setBusy(true);
           askPassport(linking, function (text) { status.textContent = text; }).then(function (j) {
             setBusy(false);
-            status.textContent = j.linked ? linkedMessage(j.linked, j.merged) : 'Signed in.';
+            status.textContent = j.linked ? linkedMessage(j.linked, j.merged)
+              : j.returning ? 'Signed in with a new Passport key. Passport now gives each site its own key, so goon.vc does not know this one yet. Had a profile here before? Press Discord to link your Discord account, and your old profile comes back.'
+                : 'Signed in.';
             showMember(j.member);
           }).catch(function (error) {
             setBusy(false);

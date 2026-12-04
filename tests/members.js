@@ -8,9 +8,9 @@ const fs = require('fs');
 const crypto = require('crypto');
 const Key = require('@fabric/core/types/key');
 const Message = require('@fabric/core/types/message');
-const { encodeFabricUri } = require('@fabric/core/functions/fabricUri');
-const passportCore = require('@fabric/core/functions/passport');
-const { deriveAccount } = require('@fabric/core/functions/accountKeys');
+const { encodeFabricUri } = require('@fabric/core/types/message');
+const passportCore = require('@fabric/core/types/passport');
+const { deriveAccount } = require('@fabric/core/types/key').Accounts;
 const Members = require('../services/members');
 
 const MEMBER_ID = /^[0-9a-f]{16}$/;
@@ -81,6 +81,11 @@ describe('Members', function () {
   }
 
   const origin = () => `http://127.0.0.1:${port}`;
+  // Passport signs each site with a key derived for that site, never the
+  // account key (@fabric/core pairwiseIdentityKey), so an account is known
+  // here by that site key.
+  const siteKey = (signer, audience = origin()) => passportCore.pairwiseIdentityKey(signer, { origin: audience });
+  const siteId = (signer, audience) => siteKey(signer, audience).pubkey.slice(2);
 
   const challengeKey = (cookie) => `/passport-requests/${crypto.createHash('sha256').update(cookie.split('=')[1]).digest('hex')}`;
 
@@ -338,7 +343,7 @@ describe('Members', function () {
     assert.ok(MEMBER_ID.test(res.json.member.id));
     assert.strictEqual(res.json.member.provider, 'passport');
     assert.deepStrictEqual(res.json.member.platforms, ['fabric']);
-    assert.strictEqual((await members.resolve(`fabric:${xonly(first)}`)).id, res.json.member.id);
+    assert.strictEqual((await members.resolve(`fabric:${siteId(first)}`)).id, res.json.member.id);
     assert.ok(/^goon\.passport=; .*Max-Age=0/.test(setCookie(res, 'goon.passport')), 'the binding cookie is cleared');
     const cookie = cookieFrom(res);
     assert.ok(/^goon\.member=[0-9a-f]{64}$/.test(cookie));
@@ -390,7 +395,7 @@ describe('Members', function () {
     const mixed = await claim(signed.uri, { cookie: other.cookie });
     assert.strictEqual(mixed.status, 401, 'another challenge does not match');
     assert.match(mixed.json.error, /nonce mismatch/);
-    assert.strictEqual(await members.resolve(`fabric:${xonly(signer)}`), null);
+    assert.strictEqual(await members.resolve(`fabric:${siteId(signer)}`), null);
     const spent = await claim(signed.uri, { cookie: started.cookie });
     assert.strictEqual(spent.status, 200, 'its own browser still can');
   });
@@ -403,7 +408,7 @@ describe('Members', function () {
       assert.strictEqual(res.status, 403, JSON.stringify(res.json));
       assert.ok(!cookieFrom(res), 'no session');
     }
-    assert.strictEqual(await members.resolve(`fabric:${xonly(signer)}`), null);
+    assert.strictEqual(await members.resolve(`fabric:${siteId(signer)}`), null);
   });
 
   it('refuses expired challenges and expired assertions', async function () {
@@ -425,18 +430,18 @@ describe('Members', function () {
       issuedAt: BigInt(Date.now() - 10 * 60 * 1000),
       expiresAt: BigInt(Date.now() - 9 * 60 * 1000),
       network: 'mainnet',
-      pubkey: signer.pubkey,
+      pubkey: siteKey(signer, fresh.challenge.origin).pubkey,
       identityId,
       signer: 'passport',
       device: '',
       wallet: '',
       cosigner: ''
     });
-    stale.signWithKey(signer);
+    stale.signWithKey(siteKey(signer, fresh.challenge.origin));
     const old = await claim(encodeFabricUri(stale), { cookie: fresh.cookie });
     assert.strictEqual(old.status, 401);
     assert.match(old.json.error, /expired/);
-    assert.strictEqual(await members.resolve(`fabric:${xonly(signer)}`), null);
+    assert.strictEqual(await members.resolve(`fabric:${siteId(signer)}`), null);
   });
 
   it('refuses an assertion signed for another origin', async function () {
@@ -447,7 +452,8 @@ describe('Members', function () {
     const res = await claim(signed.uri, { cookie: started.cookie });
     assert.strictEqual(res.status, 401);
     assert.match(res.json.error, /origin mismatch/);
-    assert.strictEqual(await members.resolve(`fabric:${xonly(signer)}`), null);
+    assert.strictEqual(await members.resolve(`fabric:${siteId(signer, 'https://evil.test')}`), null);
+    assert.strictEqual(await members.resolve(`fabric:${siteId(signer)}`), null);
   });
 
   it('issues challenges only for pinned origins, never for the Host header', async function () {
@@ -503,7 +509,7 @@ describe('Members', function () {
       const linked = await claim(signed.uri, { cookie: `${session}; ${binding}`, link: true });
       assert.strictEqual(linked.status, 200, JSON.stringify(linked.json));
       assert.deepStrictEqual(linked.json.escrowKey, { network: 'regtest' });
-      const member = await members.getMember(`fabric:${xonly(account.identity.key)}`);
+      const member = await members.getMember(`fabric:${siteId(account.identity.key)}`);
       const held = member.accounts.find((a) => a.platform === 'fabric');
       assert.strictEqual(held.cosigner.pubkey, account.cosigner.pubkey);
       assert.strictEqual(held.cosigner.network, 'regtest');
@@ -563,7 +569,7 @@ describe('Members', function () {
       issuedAt: BigInt(Date.now()),
       expiresAt: BigInt(Date.now() + 60000),
       network: 'mainnet',
-      pubkey: victim.pubkey,
+      pubkey: siteKey(victim, started.challenge.origin).pubkey,
       identityId: signed.identity.id,
       signer: 'passport',
       device: '',
@@ -577,7 +583,7 @@ describe('Members', function () {
 
     res = await claim('not a frame', { cookie: (await startPassport()).cookie });
     assert.strictEqual(res.status, 400);
-    assert.strictEqual(await members.resolve(`fabric:${xonly(victim)}`), null);
+    assert.strictEqual(await members.resolve(`fabric:${siteId(victim)}`), null);
   });
 
   it('signs in a key a desktop app signed for, as the same account', async function () {
@@ -662,7 +668,7 @@ describe('Members', function () {
     assert.strictEqual((await members.resolve(signedIn.json.member.id)).id, veteran.id);
     const oldProfile = await request(`/services/members/profiles/${signedIn.json.member.id}`, { headers: { Cookie: cookie } });
     assert.strictEqual(oldProfile.json.member.path, `/members/${veteran.id}`, 'a merged-away id opens the survivor');
-    assert.strictEqual((await members.resolve(`fabric:${xonly(newcomer)}`)).id, veteran.id);
+    assert.strictEqual((await members.resolve(`fabric:${siteId(newcomer)}`)).id, veteran.id);
     const survivor = await members.resolve(veteran.id);
     assert.ok(survivor.log.some((entry) => entry.type === 'merge' && entry.from === signedIn.json.member.id));
   });
@@ -728,7 +734,7 @@ describe('Members', function () {
     const merge = await passport(otherKey, { cookie, link: true });
     assert.strictEqual(merge.status, 409, JSON.stringify(merge.json));
     assert.match(merge.json.error, /one Discord account/);
-    assert.strictEqual((await members.resolve(`fabric:${xonly(otherKey)}`)).id, other.json.member.id, 'nothing merged');
+    assert.strictEqual((await members.resolve(`fabric:${siteId(otherKey)}`)).id, other.json.member.id, 'nothing merged');
 
     // A Discord account linked while the OAuth round trip was out still wins.
     const unlinked = await request('/services/members/accounts/discord%3A500700000', { method: 'DELETE', headers });
@@ -811,7 +817,7 @@ describe('Members', function () {
     assert.strictEqual(linked.json.merged, false);
     assert.strictEqual(linked.json.member.provider, 'discord');
     assert.strictEqual(setCookie(linked, 'goon.member'), '', 'a link keeps the session');
-    assert.strictEqual((await members.resolve(`fabric:${xonly(device)}`)).id, (await members.resolve('discord:500300000')).id);
+    assert.strictEqual((await members.resolve(`fabric:${siteId(device)}`)).id, (await members.resolve('discord:500300000')).id);
   });
 
   it('refuses links from a session a one-time link started', async function () {
@@ -823,7 +829,7 @@ describe('Members', function () {
     const refused = await passport(device, { cookie, link: true });
     assert.strictEqual(refused.status, 403);
     assert.match(refused.json.error, /one-time link/);
-    assert.strictEqual(await members.resolve(`fabric:${xonly(device)}`), null);
+    assert.strictEqual(await members.resolve(`fabric:${siteId(device)}`), null);
     const discordLink = await request('/services/members/discord?link=1', { headers: { Cookie: cookie } });
     assert.strictEqual(discordLink.headers.location, '/sessions?error=one_time_link');
     const fromProfile = await request('/services/members/discord?link=1&next=profile', { headers: { Cookie: cookie } });
@@ -844,13 +850,13 @@ describe('Members', function () {
     assert.strictEqual(linked.status, 200, JSON.stringify(linked.json));
     // A device key an earlier Hub cluster import brought in with this one.
     const sibling = new Key();
-    await members.link(linked.json.member.id, `fabric:${xonly(sibling)}`, { via: 'cluster', from: xonly(device) });
+    await members.link(linked.json.member.id, `fabric:${xonly(sibling)}`, { via: 'cluster', from: siteId(device) });
     const unknown = await request('/services/members/accounts/discord%3A999900000', { method: 'DELETE', headers: { Cookie: cookie } });
     assert.strictEqual(unknown.status, 404);
-    const dropped = await request(`/services/members/accounts/fabric%3A${xonly(device)}`, { method: 'DELETE', headers: { Cookie: cookie } });
+    const dropped = await request(`/services/members/accounts/fabric%3A${siteId(device)}`, { method: 'DELETE', headers: { Cookie: cookie } });
     assert.strictEqual(dropped.status, 200);
     assert.deepStrictEqual(dropped.json.accounts.map((a) => a.key), ['discord:500400000'], 'its cluster keys go with it');
-    assert.strictEqual(await members.resolve(`fabric:${xonly(device)}`), null);
+    assert.strictEqual(await members.resolve(`fabric:${siteId(device)}`), null);
     assert.strictEqual(await members.resolve(`fabric:${xonly(sibling)}`), null);
   });
 
@@ -867,8 +873,8 @@ describe('Members', function () {
     await members.stop();
     members.store = null;
     await members.start();
-    const stored = await members.getMember(`fabric:${xonly(first)}`);
-    assert.strictEqual(stored.accounts[0].profile.pubkeyHex, first.pubkey);
+    const stored = await members.getMember(`fabric:${siteId(first)}`);
+    assert.strictEqual(stored.accounts[0].profile.pubkeyHex, siteKey(first).pubkey);
     assert.strictEqual((await members.getMember(`fabric:${legacyHolder}`)).displayName, 'Keyholder');
 
     const replay = await claim(used.signed.uri, { cookie: used.started.cookie });

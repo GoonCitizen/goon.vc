@@ -4,7 +4,7 @@
  * Operator panel (`GET /services/admin`). Signed out is 401. Anyone who is
  * not an admin, including a one-time RSI claim-link session, is 404. The
  * body lists members and their linked accounts, campaign status, check-ins,
- * welcome DMs, each org's setup, and officers waiting for review. Approve
+ * welcome DMs, hangar refresh, each org's setup, and officers waiting for review. Approve
  * and turn away act on one officer at a time. It does not send campaigns.
  */
 
@@ -155,6 +155,7 @@ class Admin {
    * @param {Object} [settings.community] Community service (campaigns live on it).
    * @param {Object} [settings.checkins]
    * @param {Object} [settings.welcome]
+   * @param {Object} [settings.hangars]
    * @param {Object} [settings.reviews]
    * @param {Function} [settings.officerOf] `(member) => string[]` org symbols.
    * @param {Array} [settings.admins] Defaults to `contracts/goon-squad.json`.
@@ -167,6 +168,7 @@ class Admin {
     this.community = settings.community || null;
     this.checkins = settings.checkins || null;
     this.welcome = settings.welcome || null;
+    this.hangars = settings.hangars || null;
     this.reviews = settings.reviews || null;
     this.events = settings.events || null;
     this.alliance = settings.alliance === undefined ? alliance : settings.alliance;
@@ -213,6 +215,9 @@ class Admin {
     const welcome = this.welcome && typeof this.welcome.status === 'function'
       ? safeCall(() => this.welcome.status(), { available: false })
       : { available: false };
+    const hangars = this.hangars && typeof this.hangars.status === 'function'
+      ? safeCall(() => this.hangars.status(), { available: false })
+      : { available: false };
 
     let pending = [];
     if (this.members && this.members.reviewsEnabled && typeof this.members.pendingReviews === 'function') {
@@ -236,7 +241,7 @@ class Admin {
       members: records
     });
 
-    return { members, campaigns, checkins, welcome, reviews, organizations: organizationSetup };
+    return { members, campaigns, checkins, welcome, hangars, reviews, organizations: organizationSetup };
   }
 
   async decide (memberId, decision, by) {

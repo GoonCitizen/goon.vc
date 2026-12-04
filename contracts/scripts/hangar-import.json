@@ -1,9 +1,23 @@
 {
   "id": "hangar-import",
   "title": "Sync your hangar",
-  "description": "Walks a member through exporting their RSI hangar with the Hangar Export browser add-on (hangar.link) and importing the JSON with `/hangar import`, so goon.vc can count the ships our members own. Started by `/hangar guide`; checks that the member has claimed their RSI handle (`/rsi claim`) first.",
-  "start": "intro",
+  "description": "Walks a member through exporting their RSI hangar with the Hangar Export browser add-on (hangar.link) and importing the JSON with `/hangar import`, so goon.vc can count the ships our members own. Started by `/hangar guide` and by the hangar refresh campaign. The first step asks whether Hangar Export is already installed; the install path (2FA, Firefox, the add-on, the pledges page) is only for people who need it. `/rsi claim` comes before the import when the member holds no `rsi:` account (`context.rsiHandle`).",
+  "start": "ready",
   "steps": {
+    "ready": {
+      "say": "Hi {{user.name}}! Do you already have Hangar Export in Firefox?",
+      "input": {
+        "type": "choice",
+        "options": [
+          { "id": "yes", "label": "Yes, I can export" },
+          { "id": "no", "label": "No, walk me through it" }
+        ]
+      },
+      "next": [
+        { "when": { "answers.ready": "yes" }, "goto": "export" },
+        { "goto": "intro" }
+      ]
+    },
     "intro": {
       "say": "Hi {{user.name}}! Let's add your ships to the G00N SQUAD fleet list. You'll export your hangar from the RSI website with a browser add-on, then send me the file with `/hangar import`.\n\ngoon.vc keeps only each ship's model, manufacturer, custom name, LTI, and warbond flag. It doesn't keep prices, pledge ids, coupons, or buybacks, and the public page shows fleet totals only, never who owns what.\n\nThe add-on reads your hangar while you're signed in to RSI, so turn on two-factor authentication on your RSI account first if you haven't (Account → Security) and install add-ons only from the official store.",
       "input": { "type": "confirm" },

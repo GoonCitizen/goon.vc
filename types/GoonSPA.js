@@ -33,6 +33,7 @@ const DuelLeaderboard = require('../components/DuelLeaderboard');
 const ClipsPage = require('../components/ClipsPage');
 const MarketPage = require('../components/MarketPage');
 const BountiesPage = require('../components/BountiesPage');
+const ShipsPage = require('../components/ShipsPage');
 const DiscordPage = require('../components/DiscordPage');
 const RsiClaimPage = require('../components/RsiClaimPage');
 const WaitingPage = require('../components/WaitingPage');
@@ -199,6 +200,10 @@ const DEFAULTS = {
   bountiesPath: '/bounties',
   bountiesDocumentTitle: 'BOUNTIES — GOON SQUAD',
   bountiesDescription: 'A price on a pilot, in aUEC. Kill them and the poster pays you in game. Posting requires a linked RSI handle.',
+  // Ships: /ships, the Star Citizen ship catalog bundled with @rsi/star-citizen (components/ShipsPage.js).
+  shipsPath: '/ships',
+  shipsDocumentTitle: 'SHIPS — GOON SQUAD',
+  shipsDescription: 'Browse every Star Citizen ship and ground vehicle by name, manufacturer, role, and size.',
   // /services/discord: how to use the bot, and the same help as /help, expanded.
   discordPath: '/services/discord',
   discordDocumentTitle: 'DISCORD — GOON SQUAD',
@@ -345,6 +350,7 @@ class GoonSPA extends FabricSPA {
       LeaguesPage,
       MarketPage,
       BountiesPage,
+      ShipsPage,
       DiscordPage,
       TournamentsPage
     ].map((component) => component.client);
@@ -395,6 +401,7 @@ class GoonSPA extends FabricSPA {
       page(this._site('marketPath'), this._site('marketDocumentTitle'), this._site('marketIntro')),
       page(`${this._site('marketPath')}/mine`, this._site('marketMineDocumentTitle'), this._site('marketMineDescription')),
       page(this._site('bountiesPath'), this._site('bountiesDocumentTitle'), this._site('bountiesDescription')),
+      page(this._site('shipsPath'), this._site('shipsDocumentTitle'), this._site('shipsDescription')),
       page(this._site('discordPath'), this._site('discordDocumentTitle'), this._site('discordDescription')),
       page(ClipsPage.timelinePath(this._site('clipsPath')), this._site('clipsTimelineDocumentTitle'), this._site('clipsTimelineDescription')),
       page(this._site('permafleetPath'), this._site('permafleetDocumentTitle'), `${this._site('permafleetTagline')} ${this._site('permafleetIntro')}`, permafleet),
@@ -470,6 +477,7 @@ class GoonSPA extends FabricSPA {
     const clipsTitleJson = JSON.stringify(this._site('clipsDocumentTitle'));
     const marketPath = this._site('marketPath');
     const bountiesPath = this._site('bountiesPath');
+    const shipsPath = this._site('shipsPath');
     const discordPath = this._site('discordPath');
     const marketTitleJson = JSON.stringify(this._site('marketDocumentTitle'));
     const permafleetPath = this._site('permafleetPath');
@@ -905,9 +913,7 @@ class GoonSPA extends FabricSPA {
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="theme-color" content="#520002">
     <meta name="viewport" content="${viewport}" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/fonts/fonts.css">
     <style type="text/css">
       body { background: #333; color: #ddd; font-family: "Rajdhani", sans-serif; font-size: 17px; font-weight: 500; text-align: center; }
       button, input { font-family: inherit; }
@@ -966,6 +972,7 @@ ${DuelLeaderboard.styles()}
 ${ClipsPage.styles()}
 ${MarketPage.styles()}
 ${BountiesPage.styles()}
+${ShipsPage.styles()}
 ${DiscordPage.styles()}
     </style>
   </head>
@@ -1005,6 +1012,7 @@ ${tournamentMainsHtml}
     ${MarketPage.renderOrder(marketProps)}
     ${MarketPage.renderMine(marketProps)}
     ${BountiesPage.render({ path: bountiesPath, loginPath, rsiPath: rsiClaimPath })}
+    ${ShipsPage.render({ path: shipsPath })}
     ${DiscordPage.render({ loginPath, invitePath: '/services/discord/invite', installPath: this._site('marketInstallPath') })}
     ${permafleetMainHtml}
     ${scheduleMainHtml}
@@ -1086,6 +1094,7 @@ ${squadronMainsHtml}
         var isDiscord = path.toLowerCase() === ${JSON.stringify(discordPath.toLowerCase())};
         var bountiesBase = ${JSON.stringify(bountiesPath.toLowerCase())};
         var isBounties = path.toLowerCase() === bountiesBase;
+        var isShips = path.toLowerCase() === ${JSON.stringify(shipsPath.toLowerCase())};
         var bountyEl = path.toLowerCase().indexOf(bountiesBase + '/') === 0 ? document.getElementById('bounty-page') : null;
         var isPermafleet = path.toLowerCase() === permafleetPath.toLowerCase();
         var isSchedule = path.toLowerCase() === schedulePath.toLowerCase();
@@ -1112,7 +1121,7 @@ ${squadronMainsHtml}
         var scheduleEl = document.getElementById('permafleet-schedule');
 
         if (home) {
-          home.style.display = (!isLogin && !isDiscord && !isRsiClaim && !isWaiting && !isMembers && !isMember && !isAdmin && !isCampaigns && !isEvents && !isOperations && !isIdleRPG && !idlerpgPlayerEl && !isOrganizations && !orgEl && !isRedArmy && !isResources && !isGoonCitizen && !isLeaderboard && !toolEl && !isDrills && !drillEl && !isTournaments && !tournamentEl && !isLeagues && !leagueEl && !isClips && !isClipTimeline && !clipProjectEl && !marketEl && !isBounties && !bountyEl && !isPermafleet && !isSchedule && !isSquadrons && !squadronEl && !isOperate && !isOnboarding && !isVotes && !voteEl && !isFederations && !federationEl) ? 'block' : 'none';
+          home.style.display = (!isLogin && !isDiscord && !isRsiClaim && !isWaiting && !isMembers && !isMember && !isAdmin && !isCampaigns && !isEvents && !isOperations && !isIdleRPG && !idlerpgPlayerEl && !isOrganizations && !orgEl && !isRedArmy && !isResources && !isGoonCitizen && !isLeaderboard && !toolEl && !isDrills && !drillEl && !isTournaments && !tournamentEl && !isLeagues && !leagueEl && !isClips && !isClipTimeline && !clipProjectEl && !marketEl && !isBounties && !bountyEl && !isShips && !isPermafleet && !isSchedule && !isSquadrons && !squadronEl && !isOperate && !isOnboarding && !isVotes && !voteEl && !isFederations && !federationEl) ? 'block' : 'none';
         }
         if (login) login.style.display = isLogin ? 'block' : 'none';
         var rsiClaimEl = document.getElementById('rsi-page');
@@ -1186,6 +1195,8 @@ ${squadronMainsHtml}
         if (bountiesEl) bountiesEl.style.display = isBounties ? 'block' : 'none';
         var bountyPageEl = document.getElementById('bounty-page');
         if (bountyPageEl) bountyPageEl.style.display = bountyEl ? 'block' : 'none';
+        var shipsEl = document.getElementById('ships-page');
+        if (shipsEl) shipsEl.style.display = isShips ? 'block' : 'none';
         if (permafleetEl) permafleetEl.style.display = isPermafleet ? 'block' : 'none';
         document.body.classList.toggle('op-active', isPermafleet);
         if (scheduleEl) scheduleEl.style.display = isSchedule ? 'block' : 'none';
@@ -1235,6 +1246,7 @@ ${squadronMainsHtml}
         else if (marketEl) document.title = ${marketTitleJson};
         else if (isDiscord) document.title = ${JSON.stringify(this._site('discordDocumentTitle'))};
         else if (isBounties || bountyEl) document.title = ${JSON.stringify(this._site('bountiesDocumentTitle'))};
+        else if (isShips) document.title = ${JSON.stringify(this._site('shipsDocumentTitle'))};
         else if (orgEl) document.title = (orgEl.querySelector('h1') || {}).textContent + ' — GOON SQUAD';
         else if (isPermafleet) document.title = ${permafleetTitleJson};
         else if (isSchedule) document.title = ${scheduleTitleJson};
@@ -1269,6 +1281,7 @@ ${squadronMainsHtml}
     ${clipsScript}
     ${MarketPage.script()}
     ${BountiesPage.script()}
+    ${ShipsPage.script()}
     ${DiscordPage.script()}
     ${permafleetScript}
     ${PermafleetVotes.script()}

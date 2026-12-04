@@ -75,6 +75,10 @@ function renderHtml (props) {
           <p id="admin-welcome" class="admin-note"></p>
         </section>
         <section>
+          <h2>Hangar refresh</h2>
+          <p id="admin-hangars" class="admin-note"></p>
+        </section>
+        <section>
           <h2>Linked accounts</h2>
           <p class="admin-note">Every member and the accounts linked to them.</p>
           <input id="admin-filter" type="search" placeholder="Search name, handle, or id" aria-label="Search members">
@@ -161,6 +165,7 @@ function client () {
       });
     }
     if (report.welcomed != null) bits.push(report.welcomed + ' welcomed');
+    if (report.asked != null) bits.push(report.asked + ' asked');
     if (report.error) bits.push(report.error);
     return bits.length ? bits.join(' · ') : 'Nothing sent yet.';
   }
@@ -346,6 +351,7 @@ function client () {
 
     text(document.getElementById('admin-checkins'), runLine('Check-ins', body.checkins));
     text(document.getElementById('admin-welcome'), runLine('Welcome DMs', body.welcome));
+    text(document.getElementById('admin-hangars'), runLine('Hangar refresh DMs', body.hangars));
 
     var members = body.members || [];
     var list = document.getElementById('admin-members');

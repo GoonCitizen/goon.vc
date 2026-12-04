@@ -7,6 +7,7 @@ const allianceRoles = require('../functions/allianceRoles');
 const marketPost = require('../functions/marketPost');
 const marketEscrow = require('../functions/marketEscrow');
 const schedulePoll = require('../functions/schedulePoll');
+const { askSensemaker, clipDiscord } = require('../functions/sensemakerAgent');
 
 const EPHEMERAL = 64;
 const CHAT_INPUT = 1;
@@ -45,7 +46,7 @@ function campaignButtonOf (customId) {
   }
   return null;
 }
-const SWITCH_BUTTON = /^(checkins|welcome):(send|stop|cancel)(?::([0-9a-f]{8}))?$/;
+const SWITCH_BUTTON = /^(checkins|welcome|hangars):(send|stop|cancel)(?::([0-9a-f]{8}))?$/;
 const MARKET_BUTTON = new RegExp(`^${marketPost.BUY_PREFIX}([0-9a-f]{12})$`);
 const SCHED_VOTE = /^sched:vote:([0-9a-f]{12})$/;
 const SCHED_BUTTON = /^sched:(pick|skip):([0-9a-f]{12})(?::([0-9a-f]{2}))?$/;
@@ -148,6 +149,7 @@ const DEFINITIONS = [
       },
       { type: OPTION.subcommand, name: 'checkins', description: 'Preview the check-ins with quiet G00N SQUAD members, and turn them on or off.' },
       { type: OPTION.subcommand, name: 'welcome', description: 'Preview the DM inviting new members to join PERMAFLEET, and turn it on or off.' },
+      { type: OPTION.subcommand, name: 'hangars', description: 'Preview the DM asking members to update their hangar, and send it.' },
       { type: OPTION.subcommand, name: 'review', description: 'Approve or turn away goon.vc sign-ins waiting for review, in your DMs (reviewers only).' }
     ]
   },
@@ -330,6 +332,16 @@ const DEFINITIONS = [
     ]
   },
   {
+    name: 'agent',
+    description: 'Ask the goon.vc agent on sensemaker.io.',
+    type: CHAT_INPUT,
+    contexts: [GUILD_CONTEXT, BOT_DM_CONTEXT],
+    integration_types: [GUILD_INSTALL],
+    options: [
+      { type: OPTION.string, name: 'prompt', description: 'Your question', required: true, max_length: 2000 }
+    ]
+  },
+  {
     name: 'help',
     description: 'What each goon.vc command does.',
     type: CHAT_INPUT,
@@ -361,7 +373,8 @@ const HELP = {
   rsi: (commands) => `You prove the handle is yours by putting a short code in your RSI bio for a minute. <${commands._url(commands.settings.rsiPath)}>`,
   hangar: (commands) => `Export your pledges with the Hangar Export add-on for Firefox, then import the .json file. Only fleet totals are public, never who owns what: <${commands._url(commands.settings.rsiPath)}>`,
   clips: (commands) => `Needs Mute Members. The bot joins only when asked, records only people who press Record me (you are included when you start it), and only records talk — not Go Live video or game audio. Clips: <${commands._url(commands.settings.clipsPath)}>`,
-  goon: () => 'For members who can manage the server. The PERMAFLEET channel and rank commands are for the org’s officers on record, and campaigns, check-ins, and welcome DMs show every recipient before anything is sent.'
+  agent: () => 'One question to the goon.vc agent on sensemaker.io. The answer is posted here. The bot does not answer anything else.',
+  goon: () => 'For members who can manage the server. The PERMAFLEET channel and rank commands are for the org’s officers on record, and campaigns, check-ins, welcome DMs, and hangar refresh show every recipient before anything is sent.'
 };
 
 const WHERE = {
@@ -519,7 +532,9 @@ function hasPermission (permissions, bit) {
  * preview, through Community's Campaigns), `/goon checkins` (preview the
  * check-ins with quiet members and turn them on or off, through
  * {@link Checkins}), `/goon welcome` (the same for the DM inviting new
- * members to join PERMAFLEET, through {@link Welcome}), `/goon review` (a
+ * members to join PERMAFLEET, through {@link Welcome}), `/goon hangars`
+ * (the same for the DM asking members to re-export their hangar, through
+ * {@link HangarRefresh}), `/goon review` (a
  * reviewer gets the sign-ins waiting for review in DMs, through
  * {@link Reviews}), `/vote` (any member's advisory
  * vote on an alliance proposal, through {@link Alliance#memberVote}; an
@@ -532,11 +547,13 @@ function hasPermission (permissions, bit) {
  * Market forum posts), `/rsi claim` (a private one-time link to claim an RSI
  * handle on goon.vc, through {@link Members#claimLink}), and `/hangar`
  * (a DM walkthrough for exporting a hangar, and the import of that export
- * for a claimed handle, through {@link Hangar}). They ride the one gateway client {@link Operations}
+ * for a claimed handle, through {@link Hangar}), and `/agent` (one question
+ * to the configured sensemaker.io agent; the answer is posted in the channel,
+ * and nothing else the bot sees is sent there). They ride the one gateway client {@link Operations}
  * runs; interactions need no intents. The application is shared with other
  * services, so only these commands are registered (upserted by name, global)
  * and nothing else is touched. `/idlerpg`, `/1v1`, `/vote`, `/bounty`, `/rsi`,
- * and `/hangar` also run in the bot’s DMs. `/goon`, `/schedule`, and `/clips`
+ * `/hangar`, and `/agent` also run in the bot’s DMs. `/goon`, `/schedule`, and `/clips`
  * stay in servers, where they act on that server. `/market` and `/help` also
  * install on a member’s own account. Players are found by their
  * Discord account (its goon.vc member), not by name. Replies carry display
@@ -554,9 +571,11 @@ class Commands {
    * @param {Object|Function} [settings.market] Market service (`/market`), or a function returning it (it starts later); unset leaves `/market` unregistered.
    * @param {Object|Function} [settings.checkins] Checkins service (`/goon checkins`), or a function returning it.
    * @param {Object|Function} [settings.welcome] Welcome service (`/goon welcome`), or a function returning it.
+   * @param {Object|Function} [settings.hangars] HangarRefresh service (`/goon hangars`), or a function returning it.
    * @param {Object|Function} [settings.reviews] Reviews service (`/goon review`), or a function returning it.
    * @param {Object} [settings.hangar] Hangar service (`/hangar`); unset leaves `/hangar` unregistered.
    * @param {Object} [settings.schedule] Schedule service (`/schedule`); unset leaves `/schedule` unregistered.
+   * @param {Object} [settings.agent] sensemaker.io agent (`/agent`): `origin`, `id`, optional `token`. Unset leaves `/agent` unregistered.
    * @param {string} [settings.league] League `/1v1` logs to by default.
    * @param {string} [settings.siteUrl] Absolute site origin for links.
    * @param {string} [settings.idlerpgPath]
@@ -578,10 +597,12 @@ class Commands {
       market: null,
       checkins: null,
       welcome: null,
+      hangars: null,
       reviews: null,
       hangar: null,
       schedule: null,
       clips: null,
+      agent: null,
       league: OPEN_LEAGUE_ID,
       siteUrl: 'https://goon.vc',
       idlerpgPath: '/services/idlerpg',
@@ -620,7 +641,8 @@ class Commands {
    * Command definitions, as Discord API JSON: `/goon setup` and the
    * PERMAFLEET channel subcommands only while DM scripts run, `/goon
    * campaign`, `/goon checkins`, and `/goon welcome` only while campaigns
-   * run, `/goon review` only while sign-in reviews run, and no `/goon`
+   * run, `/goon hangars` only while campaigns and hangar sync both run,
+   * `/goon review` only while sign-in reviews run, and no `/goon`
    * without any of them. `/help` offers the others as choices.
    */
   get definitions () {
@@ -628,12 +650,14 @@ class Commands {
     const scripts = !!(community && community.scripts);
     const checkins = this._checkins();
     const welcome = this._welcome();
+    const hangars = this._hangars();
     const reviews = this._reviews();
     const running = {
       setup: scripts,
       campaign: !!(community && community.campaigns),
       checkins: !!(checkins && checkins.available),
       welcome: !!(welcome && welcome.available),
+      hangars: !!(hangars && hangars.available),
       review: !!(reviews && reviews.available)
     };
     for (const channel of allianceChannels.CHANNELS) running[channel.subcommand] = scripts;
@@ -643,6 +667,7 @@ class Commands {
       if (definition.name === 'bounty') return this._bounties() ? definition : null;
       if (definition.name === 'schedule') return this._schedule() ? definition : null;
       if (definition.name === 'clips') return this._clips() ? definition : null;
+      if (definition.name === 'agent') return this._agent() ? definition : null;
       if (definition.name === 'rsi') return this._members() ? definition : null;
       if (definition.name === 'hangar') {
         if (!this.settings.hangar || !this._members()) return null;
@@ -755,7 +780,11 @@ class Commands {
         out = await this.schedulePick(interaction, schedButton[1], schedButton[2], schedButton[3] || null);
       // `/help` runs anywhere and reads nothing about the caller.
       } else if (command === 'help') out = this.help(interaction);
-      else if (command === 'schedule') {
+      else if (command === 'agent') {
+        // The agent can outlast the 3 s reply window. The answer is posted in the channel.
+        if (typeof interaction.deferReply === 'function' && !interaction.deferred) await interaction.deferReply();
+        out = await this.agent(interaction);
+      } else if (command === 'schedule') {
         if (!interaction.guildId) out = this._private('Use this in a server.');
         else {
           if (typeof interaction.deferReply === 'function') await interaction.deferReply({ flags: EPHEMERAL });
@@ -792,6 +821,7 @@ class Commands {
         }
         if (campaignButton) out = await this.campaignAnswer(interaction, campaignButton[1], campaignButton[2], campaignButton[3] ? Number(campaignButton[3]) * 1000 : null, campaignButton[4] || null);
         else if (switchButton[1] === 'welcome') out = await this.welcomeAnswer(interaction, switchButton[2], switchButton[3] || null);
+        else if (switchButton[1] === 'hangars') out = await this.hangarsAnswer(interaction, switchButton[2], switchButton[3] || null);
         else out = await this.checkinsAnswer(interaction, switchButton[2], switchButton[3] || null);
       } else {
         // Setup reads permissions from Discord and sends a DM, and a campaign
@@ -809,6 +839,7 @@ class Commands {
           if (subcommand === 'campaign') out = await this.campaign(interaction);
           else if (subcommand === 'checkins') out = await this.checkins(interaction);
           else if (subcommand === 'welcome') out = await this.welcome(interaction);
+          else if (subcommand === 'hangars') out = await this.hangars(interaction);
           else if (subcommand === 'review') out = await this.review(interaction);
           else out = await this.setup(interaction, subcommand);
         }
@@ -1241,6 +1272,99 @@ class Commands {
     const run = await welcome.send({ preview: previewId, by, discord: String(interaction.user.id) });
     return done(run.reach && run.status !== 'draft'
       ? `Sending to **${number(run.reach)}** of the members you previewed now, one DM every few seconds. Nothing more goes out until someone runs \`/goon welcome\` and presses Send again.`
+      : 'Nobody you previewed is still due, so nothing was sent.');
+  }
+
+  _hangars () {
+    const hangars = this.settings.hangars;
+    return typeof hangars === 'function' ? hangars() : hangars;
+  }
+
+  /**
+   * `/goon hangars`: in the home server, show someone with Manage Server the
+   * DM asking members to re-export their hangar, every member it would reach
+   * right now (name and whether a hangar is on file, most stale first; in
+   * the message, and all of them in an attached recipients.txt), who is
+   * skipped, and the questions behind Start, with Send and Cancel, plus
+   * Stop while an earlier round is still going out. Nothing is sent from
+   * the preview, and Send sends only to the members it listed.
+   * @param {Object} interaction
+   * @returns {Promise<Object>} reply
+   */
+  async hangars (interaction) {
+    const hangars = this._hangars();
+    if (!hangars || !hangars.available) return this._private('Hangar refresh is not running right now.');
+    if (String(interaction.guildId) !== hangars.guildId) return this._private('Hangar refresh is run from the G00N SQUAD server.');
+    if (!hasPermission(interaction.memberPermissions, MANAGE_GUILD)) {
+      return this._private('You need the Manage Server permission to manage hangar refresh.');
+    }
+    const preview = await hangars.preview();
+    const status = preview.status;
+    const lines = ['**Hangar refresh preview.** Nothing has been sent.'];
+    if (preview.reach) lines.push(`Send DMs this to the **${number(preview.reach)}** ${preview.reach === 1 ? 'member' : 'members'} named below, most stale first, one every few seconds. Nobody else gets it: anyone who wasn’t in this batch is asked the next time someone runs \`/goon hangars\` and presses Send.`);
+    else lines.push('Nobody is due for a hangar refresh right now.');
+    const skipped = [
+      preview.current ? `${number(preview.current)} already updated` : null,
+      preview.asked ? `${number(preview.asked)} already asked` : null,
+      preview.optedOut ? `${number(preview.optedOut)} opted out` : null
+    ].filter(Boolean);
+    const since = status.since ? `synced before ${String(status.since).slice(0, 10)}` : 'no import counts as current';
+    lines.push('Each member is asked once this round. Every DM has Stop buttons.');
+    if (preview.waiting) lines.push(`${plural(preview.waiting, 'more member')} ${preview.waiting === 1 ? 'stays' : 'stay'} due for the next batch.`);
+    if (status.sending) lines.push(`${plural(status.sending, 'earlier round')} ${status.sending === 1 ? 'is' : 'are'} still going out; Stop cancels what hasn’t been sent yet.`);
+    const reach = `Reaches **${number(preview.reach)}** ${preview.reach === 1 ? 'member' : 'members'}, most stale first (${since})${skipped.length ? `; skipping ${skipped.join(', ')}` : ''}.`;
+    const quote = String(preview.message).split('\n').map((line) => `> ${line}`).join('\n');
+    const embeds = [{ title: 'The hangar DM', text: preview.reach ? [reach, `**To:** ${nameList(preview.recipients, 2000)}`, quote] : [reach, quote] }];
+    if (preview.script) embeds.push(scriptEmbed(preview.script));
+    const buttons = [];
+    if (preview.reach && this._maySendCampaign(this.settings.community, interaction.user.id)) {
+      buttons.push({ type: BUTTON_COMPONENT, style: BUTTON_STYLE.success, label: `Send to ${plural(preview.reach, 'member')}`, custom_id: `hangars:send:${preview.id}` });
+    } else if (preview.reach) {
+      lines.push(Community.CAMPAIGN_SEND_REFUSAL);
+    }
+    if (status.sending) buttons.push({ type: BUTTON_COMPONENT, style: BUTTON_STYLE.danger, label: 'Stop', custom_id: 'hangars:stop' });
+    buttons.push({ type: BUTTON_COMPONENT, style: BUTTON_STYLE.secondary, label: 'Cancel', custom_id: 'hangars:cancel' });
+    return {
+      content: lines.join('\n\n'),
+      embeds: fitEmbeds(embeds),
+      files: recipientFiles([{ title: preview.title || 'Update your hangar', names: preview.recipients || [] }]),
+      flags: EPHEMERAL,
+      components: [{ type: ACTION_ROW, components: buttons }]
+    };
+  }
+
+  /**
+   * Send, Stop, or Cancel on a `/goon hangars` preview. Manage Server is
+   * checked again, fresh from Discord, and Send sends only the preview it
+   * was shown on.
+   * @param {Object} interaction
+   * @param {string} action `send` | `stop` | `cancel`
+   * @param {string|null} previewId
+   * @returns {Promise<Object>} reply or `{ update }`
+   */
+  async hangarsAnswer (interaction, action, previewId = null) {
+    const done = (content) => ({ update: { content, embeds: [], attachments: [], components: [] } });
+    if (action === 'cancel') return done('Cancelled. Nothing was sent.');
+    const hangars = this._hangars();
+    const community = this.settings.community;
+    if (!hangars || !hangars.available) return this._private('Hangar refresh is not running right now.');
+    if (String(interaction.guildId) !== hangars.guildId) return this._private('Hangar refresh is run from the G00N SQUAD server.');
+    if (!community || !(await community.can(String(interaction.user.id), String(interaction.guildId)))) {
+      return this._private('You need the Manage Server permission to manage hangar refresh.');
+    }
+    const by = displayName(interaction.member, interaction.user);
+    if (action === 'stop') {
+      const { cancelled } = await hangars.halt({ by });
+      return done(cancelled
+        ? `Stopped. ${plural(cancelled, 'hangar DM')} that hadn’t gone out yet won’t be sent.`
+        : 'Nothing was still going out.');
+    }
+    if (!this._maySendCampaign(community, interaction.user.id)) {
+      return this._private(Community.CAMPAIGN_SEND_REFUSAL);
+    }
+    const run = await hangars.send({ preview: previewId, by, discord: String(interaction.user.id) });
+    return done(run.reach && run.status !== 'draft'
+      ? `Sending to **${number(run.reach)}** of the members you previewed now, most stale first, one DM every few seconds. Nothing more goes out until someone runs \`/goon hangars\` and presses Send again.`
       : 'Nobody you previewed is still due, so nothing was sent.');
   }
 
@@ -1990,6 +2114,53 @@ class Commands {
   _listingLine (listing) {
     const status = listing.status === 'available' ? '' : ` · ${listing.statusLabel}`;
     return `**[${escapeMarkdown(listing.title)}](<${this._url(listing.path)}>)** — ${escapeMarkdown(listing.price.label)}${status} · ${escapeMarkdown(listing.seller.name)}`;
+  }
+
+  /**
+   * The sensemaker.io agent `/agent` asks, when one is configured.
+   * @returns {{ id: string, origin: string, token: string|null, timeoutMs: number|undefined, fetch: Function|null }|null}
+   */
+  _agent () {
+    const agent = this.settings.agent;
+    if (!agent || agent.enabled === false) return null;
+    const id = String(agent.id || '').trim();
+    const origin = String(agent.origin || '').trim();
+    if (!id || !origin) return null;
+    return {
+      id,
+      origin,
+      token: agent.token || null,
+      timeoutMs: agent.timeoutMs,
+      fetch: agent.fetch || null
+    };
+  }
+
+  /**
+   * `/agent prompt`: one question to the configured sensemaker.io agent.
+   * The answer is posted in the channel. Nothing else the bot sees is sent.
+   * @param {Object} interaction
+   * @returns {Promise<Object>} reply
+   */
+  async agent (interaction) {
+    const provider = this._agent();
+    if (!provider) return { content: 'The agent is not running right now.' };
+    if (interaction.user && interaction.user.bot) return { content: 'Bots don’t ask the agent.' };
+    const prompt = String((interaction.options && interaction.options.getString('prompt')) || '').trim();
+    if (!prompt) return { content: 'Ask something after `/agent`.' };
+    try {
+      const answer = await askSensemaker({
+        origin: provider.origin,
+        agentId: provider.id,
+        token: provider.token,
+        prompt,
+        timeoutMs: provider.timeoutMs,
+        fetch: provider.fetch || undefined
+      });
+      return { content: clipDiscord(answer) };
+    } catch (error) {
+      if (!error || !error.status || error.status >= 500) this.emit('error', 'commands /agent', errorMessage(error));
+      return { content: 'Sensemaker didn’t answer. Try again in a moment.' };
+    }
   }
 
   /**

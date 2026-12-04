@@ -22,9 +22,7 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <meta name="theme-color" content="#520002">
     <meta name="viewport" content="width=500, initial-scale=1" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/fonts/fonts.css">
     <style type="text/css">
       body { background: #333; color: #ddd; font-family: "Rajdhani", sans-serif; font-size: 17px; font-weight: 500; text-align: center; }
       button, input { font-family: inherit; }
@@ -1304,6 +1302,19 @@
       .bounty-actions .goon-button { margin: 0; }
       .bounty-status { min-height: 1.2em; text-align: center; }
 
+      .ships-page { display: none; margin: 3em auto; max-width: 60em; padding: 0 1em 3em; text-align: left; }
+      .ships-page h1, .ships-page .ships-lead { text-align: center; }
+      .ships-page .ships-lead, .ships-page .ships-meta { color: #999; }
+      .ships-filters { display: flex; flex-wrap: wrap; gap: 0.5em; justify-content: center; margin: 1em 0; }
+      .ships-filters input, .ships-filters select { background: #111; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 4px; color: #fff; font: inherit; padding: 0.4em 0.6em; }
+      .ships-filters input { flex: 1 1 14em; }
+      .ships-table { border-collapse: collapse; width: 100%; }
+      .ships-table th, .ships-table td { border-bottom: 1px solid rgba(255, 255, 255, 0.15); padding: 0.4em 0.5em; text-align: left; }
+      .ships-table th button { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; font-weight: bold; padding: 0; }
+      .ships-table tbody tr:hover { background: rgba(255, 255, 255, 0.06); }
+      .ships-table tr[hidden] { display: none; }
+      @media (max-width: 40em) { .ships-table .ships-col-type { display: none; } }
+
       .discord-page { display: none; margin: 3em auto; max-width: 42em; padding: 0 1em 3em; text-align: left; }
       .discord-page h1, .discord-page .discord-lead { text-align: center; }
       .discord-page [hidden] { display: none !important; }
@@ -1563,6 +1574,10 @@
         <section>
           <h2>Welcome</h2>
           <p id="admin-welcome" class="admin-note"></p>
+        </section>
+        <section>
+          <h2>Hangar refresh</h2>
+          <p id="admin-hangars" class="admin-note"></p>
         </section>
         <section>
           <h2>Linked accounts</h2>
@@ -3403,6 +3418,1800 @@ html[data-look=bright]{color-scheme:light}
       <p id="bounty-note"></p>
       <p id="bounty-actions" class="bounty-actions"></p>
     </main>
+    <main id="ships-page" class="ships-page" data-path="/ships">
+      <h1>Ships</h1>
+      <p class="ships-lead">Every ship and ground vehicle in Star Citizen, from the Star Citizen Wiki.</p>
+      <form id="ships-filters" class="ships-filters" role="search">
+        <input id="ships-search" type="search" placeholder="Search by name" aria-label="Search by name" autocomplete="off" spellcheck="false">
+        <select id="ships-manufacturer" aria-label="Manufacturer"><option value="">All manufacturers</option><option value="Aegis Dynamics">Aegis Dynamics</option><option value="Anvil Aerospace">Anvil Aerospace</option><option value="Aopoa">Aopoa</option><option value="Argo Astronautics">Argo Astronautics</option><option value="Banu Souli">Banu Souli</option><option value="Consolidated Outland">Consolidated Outland</option><option value="Crusader Industries">Crusader Industries</option><option value="Drake Interplanetary">Drake Interplanetary</option><option value="Esperia">Esperia</option><option value="Gatac Manufacture">Gatac Manufacture</option><option value="Grey's Market">Grey's Market</option><option value="Greycat Industrial">Greycat Industrial</option><option value="Kruger Intergalactic">Kruger Intergalactic</option><option value="Mirai">Mirai</option><option value="Musashi Industrial and Starflight Concern">Musashi Industrial and Starflight Concern</option><option value="Origin Jumpworks">Origin Jumpworks</option><option value="Roberts Space Industries">Roberts Space Industries</option><option value="Tumbril Land Systems">Tumbril Land Systems</option><option value="Vanduul Clans">Vanduul Clans</option></select>
+        <select id="ships-type" aria-label="Role"><option value="">All roles</option><option value="Combat">Combat</option><option value="Destroyer">Destroyer</option><option value="Exploration">Exploration</option><option value="Industrial">Industrial</option><option value="Multi-Role">Multi-Role</option><option value="Starter">Starter</option><option value="Support">Support</option><option value="Transporter">Transporter</option><option value="competition">competition</option><option value="ground">ground</option><option value="transport">transport</option></select>
+        <select id="ships-size" aria-label="Size"><option value="">All sizes</option><option value="Large">Large</option><option value="Medium">Medium</option><option value="Small">Small</option><option value="capital">capital</option><option value="snub">snub</option><option value="vehicle">vehicle</option></select>
+        <select id="ships-kind" aria-label="Kind"><option value="ship">Spaceships</option><option value="vehicle">Ground vehicles</option><option value="">Both</option></select>
+      </form>
+      <p id="ships-count" class="ships-meta" role="status">295 ships and vehicles</p>
+      <table class="ships-table">
+        <thead>
+          <tr>
+            <th><button type="button" data-sort="name">Name</button></th>
+            <th><button type="button" data-sort="manufacturer">Manufacturer</button></th>
+            <th class="ships-col-type"><button type="button" data-sort="type">Role</button></th>
+            <th><button type="button" data-sort="size">Size</button></th>
+          </tr>
+        </thead>
+        <tbody id="ships-rows">
+          <tr data-name="avenger stalker" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Avenger Stalker</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="avenger titan" data-manufacturer="Aegis Dynamics" data-type="Transporter" data-size="Small" data-kind="ship">
+            <td>Avenger Titan</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="avenger titan renegade" data-manufacturer="Aegis Dynamics" data-type="Transporter" data-size="Small" data-kind="ship">
+            <td>Avenger Titan Renegade</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="avenger warlock" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Avenger Warlock</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="eclipse" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Eclipse</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="eclipse" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Eclipse</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="gladius" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Gladius</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="gladius pirate" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Gladius Pirate</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="gladius valiant" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Gladius Valiant</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="hammerhead" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Large" data-kind="ship">
+            <td>Hammerhead</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="hammerhead" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Large" data-kind="ship">
+            <td>Hammerhead</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="hammerhead 2949 best in show edition" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Large" data-kind="ship">
+            <td>Hammerhead 2949 Best In Show Edition</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="idris-m" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="capital" data-kind="ship">
+            <td>Idris-M</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>capital</td>
+          </tr>
+          <tr data-name="idris-p" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="capital" data-kind="ship">
+            <td>Idris-P</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>capital</td>
+          </tr>
+          <tr data-name="idris-p" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="capital" data-kind="ship">
+            <td>Idris-P</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>capital</td>
+          </tr>
+          <tr data-name="idris-p" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="capital" data-kind="ship">
+            <td>Idris-P</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>capital</td>
+          </tr>
+          <tr data-name="idris-p wikelo war special" data-manufacturer="Aegis Dynamics" data-type="" data-size="" data-kind="ship">
+            <td>Idris-P Wikelo War Special</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="javelin" data-manufacturer="Aegis Dynamics" data-type="Destroyer" data-size="capital" data-kind="ship">
+            <td>Javelin</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Destroyer</td>
+            <td>capital</td>
+          </tr>
+          <tr data-name="reclaimer" data-manufacturer="Aegis Dynamics" data-type="Industrial" data-size="capital" data-kind="ship">
+            <td>Reclaimer</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Industrial</td>
+            <td>capital</td>
+          </tr>
+          <tr data-name="reclaimer 2949 best in show edition" data-manufacturer="Aegis Dynamics" data-type="Industrial" data-size="Large" data-kind="ship">
+            <td>Reclaimer 2949 Best In Show Edition</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Industrial</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="redeemer" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Large" data-kind="ship">
+            <td>Redeemer</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="retaliator" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Large" data-kind="ship">
+            <td>Retaliator</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="sabre" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Sabre</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="sabre comet" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Sabre Comet</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="sabre firebird" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Sabre Firebird</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="sabre firebird wikelo war special" data-manufacturer="Aegis Dynamics" data-type="" data-size="" data-kind="ship">
+            <td>Sabre Firebird Wikelo War Special</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="sabre peregrine" data-manufacturer="Aegis Dynamics" data-type="competition" data-size="Small" data-kind="ship">
+            <td>Sabre Peregrine</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">competition</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="sabre peregrine wikelo speedy special" data-manufacturer="Aegis Dynamics" data-type="" data-size="" data-kind="ship">
+            <td>Sabre Peregrine Wikelo Speedy Special</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="sabre raven" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Sabre Raven</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="tiburon" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Large" data-kind="ship">
+            <td>Tiburon</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="vanguard harbinger" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>Vanguard Harbinger</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="vanguard hoplite" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>Vanguard Hoplite</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="vanguard sentinel" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>Vanguard Sentinel</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="vanguard warden" data-manufacturer="Aegis Dynamics" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>Vanguard Warden</td>
+            <td>Aegis Dynamics</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="arrow" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Arrow</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="asgard" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Large" data-kind="ship">
+            <td>Asgard</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="asgard wikelo war special" data-manufacturer="Anvil Aerospace" data-type="" data-size="" data-kind="ship">
+            <td>Asgard Wikelo War Special</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="ballista" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="vehicle" data-kind="vehicle">
+            <td>Ballista</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>vehicle</td>
+          </tr>
+          <tr data-name="ballista dunestalker" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="vehicle" data-kind="vehicle">
+            <td>Ballista Dunestalker</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>vehicle</td>
+          </tr>
+          <tr data-name="ballista snowblind" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="vehicle" data-kind="vehicle">
+            <td>Ballista Snowblind</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>vehicle</td>
+          </tr>
+          <tr data-name="c8 pisces" data-manufacturer="Anvil Aerospace" data-type="Exploration" data-size="Small" data-kind="ship">
+            <td>C8 Pisces</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="c8r pisces rescue" data-manufacturer="Anvil Aerospace" data-type="Support" data-size="Small" data-kind="ship">
+            <td>C8R Pisces Rescue</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Support</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="c8x pisces expedition" data-manufacturer="Anvil Aerospace" data-type="Exploration" data-size="Small" data-kind="ship">
+            <td>C8X Pisces Expedition</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="carrack" data-manufacturer="Anvil Aerospace" data-type="Exploration" data-size="Large" data-kind="ship">
+            <td>Carrack</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="carrack" data-manufacturer="Anvil Aerospace" data-type="Exploration" data-size="Large" data-kind="ship">
+            <td>Carrack</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="carrack expedition" data-manufacturer="Anvil Aerospace" data-type="Exploration" data-size="Large" data-kind="ship">
+            <td>Carrack Expedition</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="centurion" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="vehicle" data-kind="vehicle">
+            <td>Centurion</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>vehicle</td>
+          </tr>
+          <tr data-name="f7 hornet mk wikelo" data-manufacturer="Anvil Aerospace" data-type="" data-size="" data-kind="ship">
+            <td>F7 Hornet Mk Wikelo</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="f7a hornet mk i" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>F7A Hornet Mk I</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="f7a hornet mk ii" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>F7A Hornet Mk II</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="f7c hornet mk i" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>F7C Hornet Mk I</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="f7c hornet mk ii" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>F7C Hornet Mk II</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="f7c hornet wildfire mk i" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>F7C Hornet Wildfire Mk I</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="f7c-m hornet heartseeker mk i" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>F7C-M Hornet Heartseeker Mk I</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="f7c-m hornet heartseeker mk ii" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>F7C-M Hornet Heartseeker Mk II</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="f7c-m super hornet mk i" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>F7C-M Super Hornet Mk I</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="f7c-m super hornet mk ii" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>F7C-M Super Hornet Mk II</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="f7c-r hornet tracker mk i" data-manufacturer="Anvil Aerospace" data-type="Exploration" data-size="Small" data-kind="ship">
+            <td>F7C-R Hornet Tracker Mk I</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="f7c-r hornet tracker mk ii" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>F7C-R Hornet Tracker Mk II</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="f7c-s hornet ghost mk i" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>F7C-S Hornet Ghost Mk I</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="f7c-s hornet ghost mk ii" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>F7C-S Hornet Ghost Mk II</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="f8a lightning" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>F8A Lightning</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="f8c lightning" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>F8C Lightning</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="f8c lightning" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>F8C Lightning</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="f8c lightning executive edition" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>F8C Lightning Executive Edition</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="f8c lightning pyam exec" data-manufacturer="Anvil Aerospace" data-type="" data-size="" data-kind="ship">
+            <td>F8C Lightning PYAM Exec</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="f8c lightning pyam exec" data-manufacturer="Anvil Aerospace" data-type="" data-size="" data-kind="ship">
+            <td>F8C Lightning PYAM Exec</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="f8c lightning wikelo sneak special" data-manufacturer="Anvil Aerospace" data-type="" data-size="" data-kind="ship">
+            <td>F8C Lightning Wikelo Sneak Special</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="f8c lightning wikelo war special" data-manufacturer="Anvil Aerospace" data-type="" data-size="" data-kind="ship">
+            <td>F8C Lightning Wikelo War Special</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="gladiator" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Gladiator</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="hawk" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Hawk</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="hornet f7a mk ii pyam exec" data-manufacturer="Anvil Aerospace" data-type="" data-size="" data-kind="ship">
+            <td>Hornet F7A Mk II PYAM Exec</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="hornet f7a mk ii pyam exec" data-manufacturer="Anvil Aerospace" data-type="" data-size="" data-kind="ship">
+            <td>Hornet F7A Mk II PYAM Exec</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="hurricane" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Hurricane</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="paladin" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>Paladin</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="spartan" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="vehicle" data-kind="vehicle">
+            <td>Spartan</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>vehicle</td>
+          </tr>
+          <tr data-name="terrapin" data-manufacturer="Anvil Aerospace" data-type="Support" data-size="Small" data-kind="ship">
+            <td>Terrapin</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Support</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="terrapin medic" data-manufacturer="Anvil Aerospace" data-type="Support" data-size="Small" data-kind="ship">
+            <td>Terrapin Medic</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Support</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="terrapin medic wikelo savior special" data-manufacturer="Anvil Aerospace" data-type="" data-size="" data-kind="ship">
+            <td>Terrapin Medic Wikelo Savior Special</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="valkyrie" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Large" data-kind="ship">
+            <td>Valkyrie</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="valkyrie" data-manufacturer="Anvil Aerospace" data-type="Combat" data-size="Large" data-kind="ship">
+            <td>Valkyrie</td>
+            <td>Anvil Aerospace</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="khartu-al" data-manufacturer="Aopoa" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>Khartu-al</td>
+            <td>Aopoa</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="nox" data-manufacturer="Aopoa" data-type="competition" data-size="Small" data-kind="vehicle">
+            <td>Nox</td>
+            <td>Aopoa</td>
+            <td class="ships-col-type">competition</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="nox kue" data-manufacturer="Aopoa" data-type="competition" data-size="Small" data-kind="vehicle">
+            <td>Nox Kue</td>
+            <td>Aopoa</td>
+            <td class="ships-col-type">competition</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="nox wikelo special" data-manufacturer="Aopoa" data-type="" data-size="" data-kind="vehicle">
+            <td>Nox Wikelo Special</td>
+            <td>Aopoa</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="san'tok.yāi" data-manufacturer="Aopoa" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>San'tok.yāi</td>
+            <td>Aopoa</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="atls" data-manufacturer="Argo Astronautics" data-type="ground" data-size="Medium" data-kind="vehicle">
+            <td>ATLS</td>
+            <td>Argo Astronautics</td>
+            <td class="ships-col-type">ground</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="atls cool metal color" data-manufacturer="Argo Astronautics" data-type="ground" data-size="Medium" data-kind="vehicle">
+            <td>ATLS Cool Metal Color</td>
+            <td>Argo Astronautics</td>
+            <td class="ships-col-type">ground</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="atls geo" data-manufacturer="Argo Astronautics" data-type="ground" data-size="Medium" data-kind="vehicle">
+            <td>ATLS GEO</td>
+            <td>Argo Astronautics</td>
+            <td class="ships-col-type">ground</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="atls orange line" data-manufacturer="Argo Astronautics" data-type="" data-size="" data-kind="vehicle">
+            <td>ATLS Orange Line</td>
+            <td>Argo Astronautics</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="atls snowland color" data-manufacturer="Argo Astronautics" data-type="ground" data-size="Medium" data-kind="vehicle">
+            <td>ATLS Snowland Color</td>
+            <td>Argo Astronautics</td>
+            <td class="ships-col-type">ground</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="csv-sm" data-manufacturer="Argo Astronautics" data-type="Transporter" data-size="Medium" data-kind="vehicle">
+            <td>CSV-SM</td>
+            <td>Argo Astronautics</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="mole" data-manufacturer="Argo Astronautics" data-type="Industrial" data-size="Medium" data-kind="ship">
+            <td>MOLE</td>
+            <td>Argo Astronautics</td>
+            <td class="ships-col-type">Industrial</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="mole alliance" data-manufacturer="Argo Astronautics" data-type="" data-size="" data-kind="ship">
+            <td>MOLE Alliance</td>
+            <td>Argo Astronautics</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="moth" data-manufacturer="Argo Astronautics" data-type="Industrial" data-size="Medium" data-kind="ship">
+            <td>MOTH</td>
+            <td>Argo Astronautics</td>
+            <td class="ships-col-type">Industrial</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="mpuv cargo" data-manufacturer="Argo Astronautics" data-type="Transporter" data-size="Small" data-kind="ship">
+            <td>MPUV Cargo</td>
+            <td>Argo Astronautics</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="mpuv personnel" data-manufacturer="Argo Astronautics" data-type="Transporter" data-size="Small" data-kind="ship">
+            <td>MPUV Personnel</td>
+            <td>Argo Astronautics</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="mpuv tractor" data-manufacturer="Argo Astronautics" data-type="Transporter" data-size="Small" data-kind="ship">
+            <td>MPUV Tractor</td>
+            <td>Argo Astronautics</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="raft" data-manufacturer="Argo Astronautics" data-type="Transporter" data-size="Medium" data-kind="ship">
+            <td>RAFT</td>
+            <td>Argo Astronautics</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="raft wikelo work special" data-manufacturer="Argo Astronautics" data-type="" data-size="" data-kind="ship">
+            <td>RAFT Wikelo Work Special</td>
+            <td>Argo Astronautics</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="srv" data-manufacturer="Argo Astronautics" data-type="Support" data-size="Medium" data-kind="ship">
+            <td>SRV</td>
+            <td>Argo Astronautics</td>
+            <td class="ships-col-type">Support</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="argo atls geo ikti" data-manufacturer="Banu Souli" data-type="" data-size="" data-kind="vehicle">
+            <td>Argo ATLS GEO IKTI</td>
+            <td>Banu Souli</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="argo atls ikti" data-manufacturer="Banu Souli" data-type="" data-size="" data-kind="vehicle">
+            <td>Argo ATLS IKTI</td>
+            <td>Banu Souli</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="argo atls ikti rad" data-manufacturer="Banu Souli" data-type="" data-size="" data-kind="vehicle">
+            <td>Argo ATLS IKTI Rad</td>
+            <td>Banu Souli</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="defender" data-manufacturer="Banu Souli" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Defender</td>
+            <td>Banu Souli</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="hoverquad" data-manufacturer="Consolidated Outland" data-type="Exploration" data-size="Small" data-kind="vehicle">
+            <td>HoverQuad</td>
+            <td>Consolidated Outland</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="mustang alpha" data-manufacturer="Consolidated Outland" data-type="Multi-Role" data-size="Small" data-kind="ship">
+            <td>Mustang Alpha</td>
+            <td>Consolidated Outland</td>
+            <td class="ships-col-type">Multi-Role</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="mustang beta" data-manufacturer="Consolidated Outland" data-type="Exploration" data-size="Small" data-kind="ship">
+            <td>Mustang Beta</td>
+            <td>Consolidated Outland</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="mustang citizencon 2948 edition" data-manufacturer="Consolidated Outland" data-type="Multi-Role" data-size="Small" data-kind="ship">
+            <td>Mustang CitizenCon 2948 Edition</td>
+            <td>Consolidated Outland</td>
+            <td class="ships-col-type">Multi-Role</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="mustang delta" data-manufacturer="Consolidated Outland" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Mustang Delta</td>
+            <td>Consolidated Outland</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="mustang gamma" data-manufacturer="Consolidated Outland" data-type="competition" data-size="Small" data-kind="ship">
+            <td>Mustang Gamma</td>
+            <td>Consolidated Outland</td>
+            <td class="ships-col-type">competition</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="mustang omega" data-manufacturer="Consolidated Outland" data-type="competition" data-size="Small" data-kind="ship">
+            <td>Mustang Omega</td>
+            <td>Consolidated Outland</td>
+            <td class="ships-col-type">competition</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="nomad" data-manufacturer="Consolidated Outland" data-type="Transporter" data-size="Small" data-kind="ship">
+            <td>Nomad</td>
+            <td>Consolidated Outland</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="a1 spirit" data-manufacturer="Crusader Industries" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>A1 Spirit</td>
+            <td>Crusader Industries</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="a2 hercules starlifter" data-manufacturer="Crusader Industries" data-type="Combat" data-size="Large" data-kind="ship">
+            <td>A2 Hercules Starlifter</td>
+            <td>Crusader Industries</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="a2 hercules starlifter wikelo war special" data-manufacturer="Crusader Industries" data-type="" data-size="" data-kind="ship">
+            <td>A2 Hercules Starlifter Wikelo War Special</td>
+            <td>Crusader Industries</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="ares star fighter inferno" data-manufacturer="Crusader Industries" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>Ares Star Fighter Inferno</td>
+            <td>Crusader Industries</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="ares star fighter inferno wikelo war special" data-manufacturer="Crusader Industries" data-type="" data-size="" data-kind="ship">
+            <td>Ares Star Fighter Inferno Wikelo War Special</td>
+            <td>Crusader Industries</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="ares star fighter ion" data-manufacturer="Crusader Industries" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>Ares Star Fighter Ion</td>
+            <td>Crusader Industries</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="ares star fighter ion wikelo sneak special" data-manufacturer="Crusader Industries" data-type="" data-size="" data-kind="ship">
+            <td>Ares Star Fighter Ion Wikelo Sneak Special</td>
+            <td>Crusader Industries</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="c1 spirit" data-manufacturer="Crusader Industries" data-type="Transporter" data-size="Medium" data-kind="ship">
+            <td>C1 Spirit</td>
+            <td>Crusader Industries</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="c1 spirit wikelo special" data-manufacturer="Crusader Industries" data-type="" data-size="" data-kind="ship">
+            <td>C1 Spirit Wikelo Special</td>
+            <td>Crusader Industries</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="c2 hercules starlifter" data-manufacturer="Crusader Industries" data-type="Transporter" data-size="Large" data-kind="ship">
+            <td>C2 Hercules Starlifter</td>
+            <td>Crusader Industries</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="intrepid" data-manufacturer="Crusader Industries" data-type="Starter" data-size="Small" data-kind="ship">
+            <td>Intrepid</td>
+            <td>Crusader Industries</td>
+            <td class="ships-col-type">Starter</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="intrepid wikelo work special" data-manufacturer="Crusader Industries" data-type="" data-size="" data-kind="ship">
+            <td>Intrepid Wikelo Work Special</td>
+            <td>Crusader Industries</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="m2 hercules starlifter" data-manufacturer="Crusader Industries" data-type="Transporter" data-size="Large" data-kind="ship">
+            <td>M2 Hercules Starlifter</td>
+            <td>Crusader Industries</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="mercury star runner" data-manufacturer="Crusader Industries" data-type="Transporter" data-size="Large" data-kind="ship">
+            <td>Mercury Star Runner</td>
+            <td>Crusader Industries</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="buccaneer" data-manufacturer="Drake Interplanetary" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Buccaneer</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="caterpillar" data-manufacturer="Drake Interplanetary" data-type="Transporter" data-size="Large" data-kind="ship">
+            <td>Caterpillar</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="caterpillar pirate" data-manufacturer="Drake Interplanetary" data-type="transport" data-size="Large" data-kind="ship">
+            <td>Caterpillar Pirate</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">transport</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="clipper" data-manufacturer="Drake Interplanetary" data-type="Exploration" data-size="Small" data-kind="ship">
+            <td>Clipper</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="clipper wikelo war special" data-manufacturer="Drake Interplanetary" data-type="" data-size="" data-kind="ship">
+            <td>Clipper Wikelo War Special</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="command module" data-manufacturer="Drake Interplanetary" data-type="" data-size="" data-kind="ship">
+            <td>Command Module</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="corsair" data-manufacturer="Drake Interplanetary" data-type="Exploration" data-size="Large" data-kind="ship">
+            <td>Corsair</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="corsair pyam exec" data-manufacturer="Drake Interplanetary" data-type="" data-size="" data-kind="ship">
+            <td>Corsair PYAM Exec</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="corsair pyam exec" data-manufacturer="Drake Interplanetary" data-type="" data-size="" data-kind="ship">
+            <td>Corsair PYAM Exec</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="cutlass black" data-manufacturer="Drake Interplanetary" data-type="Multi-Role" data-size="Medium" data-kind="ship">
+            <td>Cutlass Black</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Multi-Role</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="cutlass black" data-manufacturer="Drake Interplanetary" data-type="Multi-Role" data-size="Medium" data-kind="ship">
+            <td>Cutlass Black</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Multi-Role</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="cutlass black pyam exec" data-manufacturer="Drake Interplanetary" data-type="" data-size="" data-kind="ship">
+            <td>Cutlass Black PYAM Exec</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="cutlass black pyam exec" data-manufacturer="Drake Interplanetary" data-type="" data-size="" data-kind="ship">
+            <td>Cutlass Black PYAM Exec</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="cutlass blue" data-manufacturer="Drake Interplanetary" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>Cutlass Blue</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="cutlass blue" data-manufacturer="Drake Interplanetary" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>Cutlass Blue</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="cutlass red" data-manufacturer="Drake Interplanetary" data-type="Support" data-size="Medium" data-kind="ship">
+            <td>Cutlass Red</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Support</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="cutlass red" data-manufacturer="Drake Interplanetary" data-type="Support" data-size="Medium" data-kind="ship">
+            <td>Cutlass Red</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Support</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="cutlass steel" data-manufacturer="Drake Interplanetary" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>Cutlass Steel</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="cutter" data-manufacturer="Drake Interplanetary" data-type="Exploration" data-size="Small" data-kind="ship">
+            <td>Cutter</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="cutter rambler" data-manufacturer="Drake Interplanetary" data-type="Exploration" data-size="Small" data-kind="ship">
+            <td>Cutter Rambler</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="cutter scout" data-manufacturer="Drake Interplanetary" data-type="Exploration" data-size="Small" data-kind="ship">
+            <td>Cutter Scout</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="dragonfly" data-manufacturer="Drake Interplanetary" data-type="competition" data-size="Small" data-kind="vehicle">
+            <td>Dragonfly</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">competition</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="dragonfly star kitten" data-manufacturer="Drake Interplanetary" data-type="" data-size="" data-kind="vehicle">
+            <td>Dragonfly Star Kitten</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="dragonfly yellowjacket" data-manufacturer="Drake Interplanetary" data-type="competition" data-size="Small" data-kind="vehicle">
+            <td>Dragonfly Yellowjacket</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">competition</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="golem" data-manufacturer="Drake Interplanetary" data-type="Industrial" data-size="Small" data-kind="ship">
+            <td>Golem</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Industrial</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="golem alliance" data-manufacturer="Drake Interplanetary" data-type="" data-size="" data-kind="ship">
+            <td>Golem Alliance</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="golem ox" data-manufacturer="Drake Interplanetary" data-type="Industrial" data-size="Small" data-kind="ship">
+            <td>Golem OX</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Industrial</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="golem wikelo work special" data-manufacturer="Drake Interplanetary" data-type="" data-size="" data-kind="ship">
+            <td>Golem Wikelo Work Special</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="herald" data-manufacturer="Drake Interplanetary" data-type="Transporter" data-size="Small" data-kind="ship">
+            <td>Herald</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="ironclad" data-manufacturer="Drake Interplanetary" data-type="Transporter" data-size="Large" data-kind="ship">
+            <td>Ironclad</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="ironclad assault" data-manufacturer="Drake Interplanetary" data-type="Combat" data-size="Large" data-kind="ship">
+            <td>Ironclad Assault</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="mule" data-manufacturer="Drake Interplanetary" data-type="Transporter" data-size="Medium" data-kind="vehicle">
+            <td>Mule</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="pitbull" data-manufacturer="Drake Interplanetary" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Pitbull</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="vulture" data-manufacturer="Drake Interplanetary" data-type="Industrial" data-size="Small" data-kind="ship">
+            <td>Vulture</td>
+            <td>Drake Interplanetary</td>
+            <td class="ships-col-type">Industrial</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="blade" data-manufacturer="Esperia" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Blade</td>
+            <td>Esperia</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="glaive" data-manufacturer="Esperia" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>Glaive</td>
+            <td>Esperia</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="prowler" data-manufacturer="Esperia" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>Prowler</td>
+            <td>Esperia</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="prowler utility" data-manufacturer="Esperia" data-type="Transporter" data-size="Medium" data-kind="ship">
+            <td>Prowler Utility</td>
+            <td>Esperia</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="prowler utility wikelo work special" data-manufacturer="Esperia" data-type="" data-size="" data-kind="ship">
+            <td>Prowler Utility Wikelo Work Special</td>
+            <td>Esperia</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="stinger" data-manufacturer="Esperia" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>Stinger</td>
+            <td>Esperia</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="talon" data-manufacturer="Esperia" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Talon</td>
+            <td>Esperia</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="talon shrike" data-manufacturer="Esperia" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Talon Shrike</td>
+            <td>Esperia</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="vanduul scythe" data-manufacturer="Esperia" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>Vanduul Scythe</td>
+            <td>Esperia</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="railen" data-manufacturer="Gatac Manufacture" data-type="Transporter" data-size="Large" data-kind="ship">
+            <td>Railen</td>
+            <td>Gatac Manufacture</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="syulen" data-manufacturer="Gatac Manufacture" data-type="Multi-Role" data-size="Medium" data-kind="ship">
+            <td>Syulen</td>
+            <td>Gatac Manufacture</td>
+            <td class="ships-col-type">Multi-Role</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="syulen pyam exec" data-manufacturer="Gatac Manufacture" data-type="" data-size="" data-kind="ship">
+            <td>Syulen PYAM Exec</td>
+            <td>Gatac Manufacture</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="syulen pyam exec" data-manufacturer="Gatac Manufacture" data-type="" data-size="" data-kind="ship">
+            <td>Syulen PYAM Exec</td>
+            <td>Gatac Manufacture</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="tyilui" data-manufacturer="Gatac Manufacture" data-type="Transporter" data-size="Large" data-kind="ship">
+            <td>Tyilui</td>
+            <td>Gatac Manufacture</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="basher" data-manufacturer="Grey's Market" data-type="" data-size="" data-kind="ship">
+            <td>Basher</td>
+            <td>Grey's Market</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="shiv" data-manufacturer="Grey's Market" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>Shiv</td>
+            <td>Grey's Market</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="mdc" data-manufacturer="Greycat Industrial" data-type="ground" data-size="vehicle" data-kind="vehicle">
+            <td>MDC</td>
+            <td>Greycat Industrial</td>
+            <td class="ships-col-type">ground</td>
+            <td>vehicle</td>
+          </tr>
+          <tr data-name="mtc" data-manufacturer="Greycat Industrial" data-type="ground" data-size="Medium" data-kind="vehicle">
+            <td>MTC</td>
+            <td>Greycat Industrial</td>
+            <td class="ships-col-type">ground</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="ptv" data-manufacturer="Greycat Industrial" data-type="Transporter" data-size="Medium" data-kind="vehicle">
+            <td>PTV</td>
+            <td>Greycat Industrial</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="roc" data-manufacturer="Greycat Industrial" data-type="Industrial" data-size="Medium" data-kind="vehicle">
+            <td>ROC</td>
+            <td>Greycat Industrial</td>
+            <td class="ships-col-type">Industrial</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="roc-ds" data-manufacturer="Greycat Industrial" data-type="Industrial" data-size="Medium" data-kind="vehicle">
+            <td>ROC-DS</td>
+            <td>Greycat Industrial</td>
+            <td class="ships-col-type">Industrial</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="stv" data-manufacturer="Greycat Industrial" data-type="Transporter" data-size="Medium" data-kind="vehicle">
+            <td>STV</td>
+            <td>Greycat Industrial</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="utv" data-manufacturer="Greycat Industrial" data-type="Transporter" data-size="Medium" data-kind="vehicle">
+            <td>UTV</td>
+            <td>Greycat Industrial</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="l-21 wolf" data-manufacturer="Kruger Intergalactic" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>L-21 Wolf</td>
+            <td>Kruger Intergalactic</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="l-21 wolf wikelo sneak special" data-manufacturer="Kruger Intergalactic" data-type="" data-size="" data-kind="ship">
+            <td>L-21 Wolf Wikelo Sneak Special</td>
+            <td>Kruger Intergalactic</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="l-21 wolf wikelo war special" data-manufacturer="Kruger Intergalactic" data-type="" data-size="" data-kind="ship">
+            <td>L-21 Wolf Wikelo War Special</td>
+            <td>Kruger Intergalactic</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="l-22 alpha wolf" data-manufacturer="Kruger Intergalactic" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>L-22 Alpha Wolf</td>
+            <td>Kruger Intergalactic</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="l-22 alpha wolf wikelo war special" data-manufacturer="Kruger Intergalactic" data-type="" data-size="" data-kind="ship">
+            <td>L-22 Alpha Wolf Wikelo War Special</td>
+            <td>Kruger Intergalactic</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="p-52 merlin" data-manufacturer="Kruger Intergalactic" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>P-52 Merlin</td>
+            <td>Kruger Intergalactic</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="p-72 archimedes" data-manufacturer="Kruger Intergalactic" data-type="competition" data-size="Small" data-kind="ship">
+            <td>P-72 Archimedes</td>
+            <td>Kruger Intergalactic</td>
+            <td class="ships-col-type">competition</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="p-72 archimedes emerald" data-manufacturer="Kruger Intergalactic" data-type="competition" data-size="Small" data-kind="ship">
+            <td>P-72 Archimedes Emerald</td>
+            <td>Kruger Intergalactic</td>
+            <td class="ships-col-type">competition</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="fury" data-manufacturer="Mirai" data-type="Combat" data-size="snub" data-kind="ship">
+            <td>Fury</td>
+            <td>Mirai</td>
+            <td class="ships-col-type">Combat</td>
+            <td>snub</td>
+          </tr>
+          <tr data-name="fury lx" data-manufacturer="Mirai" data-type="competition" data-size="snub" data-kind="ship">
+            <td>Fury LX</td>
+            <td>Mirai</td>
+            <td class="ships-col-type">competition</td>
+            <td>snub</td>
+          </tr>
+          <tr data-name="fury mx" data-manufacturer="Mirai" data-type="Combat" data-size="snub" data-kind="ship">
+            <td>Fury MX</td>
+            <td>Mirai</td>
+            <td class="ships-col-type">Combat</td>
+            <td>snub</td>
+          </tr>
+          <tr data-name="guardian" data-manufacturer="Mirai" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Guardian</td>
+            <td>Mirai</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="guardian mx" data-manufacturer="Mirai" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Guardian MX</td>
+            <td>Mirai</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="guardian mx wikelo war special" data-manufacturer="Mirai" data-type="" data-size="" data-kind="ship">
+            <td>Guardian MX Wikelo War Special</td>
+            <td>Mirai</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="guardian qi" data-manufacturer="Mirai" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Guardian QI</td>
+            <td>Mirai</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="guardian qi wikelo special" data-manufacturer="Mirai" data-type="" data-size="" data-kind="ship">
+            <td>Guardian QI Wikelo Special</td>
+            <td>Mirai</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="guardian wikelo war special" data-manufacturer="Mirai" data-type="" data-size="" data-kind="ship">
+            <td>Guardian Wikelo War Special</td>
+            <td>Mirai</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="pulse" data-manufacturer="Mirai" data-type="Combat" data-size="Small" data-kind="vehicle">
+            <td>Pulse</td>
+            <td>Mirai</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="pulse lx" data-manufacturer="Mirai" data-type="Combat" data-size="Small" data-kind="vehicle">
+            <td>Pulse LX</td>
+            <td>Mirai</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="razor" data-manufacturer="Mirai" data-type="competition" data-size="Small" data-kind="ship">
+            <td>Razor</td>
+            <td>Mirai</td>
+            <td class="ships-col-type">competition</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="razor ex" data-manufacturer="Mirai" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Razor EX</td>
+            <td>Mirai</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="razor lx" data-manufacturer="Mirai" data-type="competition" data-size="Small" data-kind="ship">
+            <td>Razor LX</td>
+            <td>Mirai</td>
+            <td class="ships-col-type">competition</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="misc fortune" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="Industrial" data-size="Small" data-kind="ship">
+            <td>MISC Fortune</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">Industrial</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="misc fortune wikelo special" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="" data-size="" data-kind="ship">
+            <td>MISC Fortune Wikelo Special</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="misc freelancer" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="Transporter" data-size="Medium" data-kind="ship">
+            <td>MISC Freelancer</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="misc freelancer dur" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="Exploration" data-size="Medium" data-kind="ship">
+            <td>MISC Freelancer DUR</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="misc freelancer max" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="Transporter" data-size="Medium" data-kind="ship">
+            <td>MISC Freelancer MAX</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="misc freelancer mis" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>MISC Freelancer MIS</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="misc hull a" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="Transporter" data-size="Small" data-kind="ship">
+            <td>MISC Hull A</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="misc hull b" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="Transporter" data-size="Large" data-kind="ship">
+            <td>MISC Hull B</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="misc hull c" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="Transporter" data-size="Large" data-kind="ship">
+            <td>MISC Hull C</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="misc prospector" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="Industrial" data-size="Small" data-kind="ship">
+            <td>MISC Prospector</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">Industrial</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="misc prospector alliance" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="" data-size="" data-kind="ship">
+            <td>MISC Prospector Alliance</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="misc prospector wikelo work special" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="" data-size="" data-kind="ship">
+            <td>MISC Prospector Wikelo Work Special</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="misc reliant kore" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="Transporter" data-size="Medium" data-kind="ship">
+            <td>MISC Reliant Kore</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="misc reliant mako" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="Support" data-size="Medium" data-kind="ship">
+            <td>MISC Reliant Mako</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">Support</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="misc reliant sen" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="Industrial" data-size="Medium" data-kind="ship">
+            <td>MISC Reliant Sen</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">Industrial</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="misc reliant tana" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="Combat" data-size="Medium" data-kind="ship">
+            <td>MISC Reliant Tana</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="misc starfarer" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="Support" data-size="Large" data-kind="ship">
+            <td>MISC Starfarer</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">Support</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="misc starfarer gemini" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="Support" data-size="Large" data-kind="ship">
+            <td>MISC Starfarer Gemini</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">Support</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="misc starlancer max" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="transport" data-size="Medium" data-kind="ship">
+            <td>MISC Starlancer MAX</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">transport</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="misc starlancer max wikelo work special" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="" data-size="" data-kind="ship">
+            <td>MISC Starlancer MAX Wikelo Work Special</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="misc starlancer tac" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="Combat" data-size="Large" data-kind="ship">
+            <td>MISC Starlancer TAC</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="misc starlancer tac wikelo war special" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="" data-size="" data-kind="ship">
+            <td>MISC Starlancer TAC Wikelo War Special</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="misc starlite" data-manufacturer="Musashi Industrial and Starflight Concern" data-type="Support" data-size="Small" data-kind="ship">
+            <td>MISC Starlite</td>
+            <td>Musashi Industrial and Starflight Concern</td>
+            <td class="ships-col-type">Support</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="100i" data-manufacturer="Origin Jumpworks" data-type="Exploration" data-size="Small" data-kind="ship">
+            <td>100i</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="125a" data-manufacturer="Origin Jumpworks" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>125a</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="135c" data-manufacturer="Origin Jumpworks" data-type="Transporter" data-size="Small" data-kind="ship">
+            <td>135c</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="300i" data-manufacturer="Origin Jumpworks" data-type="Exploration" data-size="Small" data-kind="ship">
+            <td>300i</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="315p" data-manufacturer="Origin Jumpworks" data-type="Exploration" data-size="Small" data-kind="ship">
+            <td>315p</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="325a" data-manufacturer="Origin Jumpworks" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>325a</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="350r" data-manufacturer="Origin Jumpworks" data-type="competition" data-size="Small" data-kind="ship">
+            <td>350r</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">competition</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="400i" data-manufacturer="Origin Jumpworks" data-type="Exploration" data-size="Large" data-kind="ship">
+            <td>400i</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="600i" data-manufacturer="Origin Jumpworks" data-type="Exploration" data-size="Large" data-kind="ship">
+            <td>600i</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="600i 2951 bis" data-manufacturer="Origin Jumpworks" data-type="Exploration" data-size="Large" data-kind="ship">
+            <td>600i 2951 BIS</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="600i executive edition" data-manufacturer="Origin Jumpworks" data-type="" data-size="" data-kind="ship">
+            <td>600i Executive Edition</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="600i touring" data-manufacturer="Origin Jumpworks" data-type="Exploration" data-size="Large" data-kind="ship">
+            <td>600i Touring</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="85x limited" data-manufacturer="Origin Jumpworks" data-type="Exploration" data-size="Small" data-kind="ship">
+            <td>85X Limited</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="890 jump" data-manufacturer="Origin Jumpworks" data-type="Exploration" data-size="capital" data-kind="ship">
+            <td>890 Jump</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>capital</td>
+          </tr>
+          <tr data-name="m50 interceptor" data-manufacturer="Origin Jumpworks" data-type="competition" data-size="Small" data-kind="ship">
+            <td>M50 Interceptor</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">competition</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="m80" data-manufacturer="Origin Jumpworks" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>M80</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="x1" data-manufacturer="Origin Jumpworks" data-type="Exploration" data-size="Small" data-kind="vehicle">
+            <td>X1</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="x1 force" data-manufacturer="Origin Jumpworks" data-type="Combat" data-size="Small" data-kind="vehicle">
+            <td>X1 Force</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="x1 velocity" data-manufacturer="Origin Jumpworks" data-type="competition" data-size="Small" data-kind="vehicle">
+            <td>X1 Velocity</td>
+            <td>Origin Jumpworks</td>
+            <td class="ships-col-type">competition</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="apollo medivac" data-manufacturer="Roberts Space Industries" data-type="Support" data-size="Large" data-kind="ship">
+            <td>Apollo Medivac</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Support</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="apollo triage" data-manufacturer="Roberts Space Industries" data-type="Support" data-size="Large" data-kind="ship">
+            <td>Apollo Triage</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Support</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="apollo triage wikelo sneak special" data-manufacturer="Roberts Space Industries" data-type="" data-size="" data-kind="ship">
+            <td>Apollo Triage Wikelo Sneak Special</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="aurora mk i cl" data-manufacturer="Roberts Space Industries" data-type="Transporter" data-size="Small" data-kind="ship">
+            <td>Aurora Mk I CL</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="aurora mk i es" data-manufacturer="Roberts Space Industries" data-type="Multi-Role" data-size="Small" data-kind="ship">
+            <td>Aurora Mk I ES</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Multi-Role</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="aurora mk i ln" data-manufacturer="Roberts Space Industries" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Aurora Mk I LN</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="aurora mk i lx" data-manufacturer="Roberts Space Industries" data-type="Exploration" data-size="Small" data-kind="ship">
+            <td>Aurora Mk I LX</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="aurora mk i mr" data-manufacturer="Roberts Space Industries" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Aurora Mk I MR</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="aurora mk i se" data-manufacturer="Roberts Space Industries" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Aurora Mk I SE</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="aurora mk ii" data-manufacturer="Roberts Space Industries" data-type="Multi-Role" data-size="Small" data-kind="ship">
+            <td>Aurora Mk II</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Multi-Role</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="constellation andromeda" data-manufacturer="Roberts Space Industries" data-type="Multi-Role" data-size="Large" data-kind="ship">
+            <td>Constellation Andromeda</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Multi-Role</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="constellation aquila" data-manufacturer="Roberts Space Industries" data-type="Exploration" data-size="Large" data-kind="ship">
+            <td>Constellation Aquila</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="constellation phoenix" data-manufacturer="Roberts Space Industries" data-type="Exploration" data-size="Large" data-kind="ship">
+            <td>Constellation Phoenix</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="constellation phoenix emerald" data-manufacturer="Roberts Space Industries" data-type="Exploration" data-size="Large" data-kind="ship">
+            <td>Constellation Phoenix Emerald</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="constellation taurus" data-manufacturer="Roberts Space Industries" data-type="Transporter" data-size="Large" data-kind="ship">
+            <td>Constellation Taurus</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="constellation taurus wikelo war special" data-manufacturer="Roberts Space Industries" data-type="" data-size="" data-kind="ship">
+            <td>Constellation Taurus Wikelo War Special</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="hermes" data-manufacturer="Roberts Space Industries" data-type="Transporter" data-size="Large" data-kind="ship">
+            <td>Hermes</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="lynx" data-manufacturer="Roberts Space Industries" data-type="Transporter" data-size="vehicle" data-kind="vehicle">
+            <td>Lynx</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>vehicle</td>
+          </tr>
+          <tr data-name="mantis" data-manufacturer="Roberts Space Industries" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Mantis</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="meteor" data-manufacturer="Roberts Space Industries" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Meteor</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="meteor pyam exec" data-manufacturer="Roberts Space Industries" data-type="" data-size="" data-kind="ship">
+            <td>Meteor PYAM Exec</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="meteor wikelo sneak special" data-manufacturer="Roberts Space Industries" data-type="" data-size="" data-kind="ship">
+            <td>Meteor Wikelo Sneak Special</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="perseus" data-manufacturer="Roberts Space Industries" data-type="Combat" data-size="Large" data-kind="ship">
+            <td>Perseus</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Large</td>
+          </tr>
+          <tr data-name="polaris" data-manufacturer="Roberts Space Industries" data-type="Combat" data-size="capital" data-kind="ship">
+            <td>Polaris</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Combat</td>
+            <td>capital</td>
+          </tr>
+          <tr data-name="polaris" data-manufacturer="Roberts Space Industries" data-type="Combat" data-size="capital" data-kind="ship">
+            <td>Polaris</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Combat</td>
+            <td>capital</td>
+          </tr>
+          <tr data-name="salvation" data-manufacturer="Roberts Space Industries" data-type="Industrial" data-size="Small" data-kind="ship">
+            <td>Salvation</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Industrial</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="scorpius" data-manufacturer="Roberts Space Industries" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Scorpius</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="scorpius antares" data-manufacturer="Roberts Space Industries" data-type="Combat" data-size="Small" data-kind="ship">
+            <td>Scorpius Antares</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Small</td>
+          </tr>
+          <tr data-name="scorpius wikelo sneak special" data-manufacturer="Roberts Space Industries" data-type="" data-size="" data-kind="ship">
+            <td>Scorpius Wikelo Sneak Special</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="ursa" data-manufacturer="Roberts Space Industries" data-type="Exploration" data-size="vehicle" data-kind="vehicle">
+            <td>Ursa</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>vehicle</td>
+          </tr>
+          <tr data-name="ursa fortuna" data-manufacturer="Roberts Space Industries" data-type="Exploration" data-size="vehicle" data-kind="vehicle">
+            <td>Ursa Fortuna</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>vehicle</td>
+          </tr>
+          <tr data-name="ursa medivac" data-manufacturer="Roberts Space Industries" data-type="Support" data-size="vehicle" data-kind="vehicle">
+            <td>Ursa Medivac</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Support</td>
+            <td>vehicle</td>
+          </tr>
+          <tr data-name="ursa medivac wikelo special" data-manufacturer="Roberts Space Industries" data-type="" data-size="" data-kind="vehicle">
+            <td>Ursa Medivac Wikelo Special</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="zeus mk ii cl" data-manufacturer="Roberts Space Industries" data-type="Transporter" data-size="Medium" data-kind="ship">
+            <td>Zeus Mk II CL</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="zeus mk ii cl" data-manufacturer="Roberts Space Industries" data-type="Transporter" data-size="Medium" data-kind="ship">
+            <td>Zeus Mk II CL</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Transporter</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="zeus mk ii es" data-manufacturer="Roberts Space Industries" data-type="Exploration" data-size="Medium" data-kind="ship">
+            <td>Zeus Mk II ES</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="zeus mk ii es wikelo work special" data-manufacturer="Roberts Space Industries" data-type="" data-size="" data-kind="ship">
+            <td>Zeus Mk II ES Wikelo Work Special</td>
+            <td>Roberts Space Industries</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+          <tr data-name="cyclone" data-manufacturer="Tumbril Land Systems" data-type="Combat" data-size="Medium" data-kind="vehicle">
+            <td>Cyclone</td>
+            <td>Tumbril Land Systems</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="cyclone aa" data-manufacturer="Tumbril Land Systems" data-type="Combat" data-size="Medium" data-kind="vehicle">
+            <td>Cyclone AA</td>
+            <td>Tumbril Land Systems</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="cyclone mt" data-manufacturer="Tumbril Land Systems" data-type="Combat" data-size="Medium" data-kind="vehicle">
+            <td>Cyclone MT</td>
+            <td>Tumbril Land Systems</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="cyclone rc" data-manufacturer="Tumbril Land Systems" data-type="competition" data-size="Medium" data-kind="vehicle">
+            <td>Cyclone RC</td>
+            <td>Tumbril Land Systems</td>
+            <td class="ships-col-type">competition</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="cyclone rn" data-manufacturer="Tumbril Land Systems" data-type="Exploration" data-size="Medium" data-kind="vehicle">
+            <td>Cyclone RN</td>
+            <td>Tumbril Land Systems</td>
+            <td class="ships-col-type">Exploration</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="cyclone tr" data-manufacturer="Tumbril Land Systems" data-type="Combat" data-size="Medium" data-kind="vehicle">
+            <td>Cyclone TR</td>
+            <td>Tumbril Land Systems</td>
+            <td class="ships-col-type">Combat</td>
+            <td>Medium</td>
+          </tr>
+          <tr data-name="nova" data-manufacturer="Tumbril Land Systems" data-type="Combat" data-size="vehicle" data-kind="vehicle">
+            <td>Nova</td>
+            <td>Tumbril Land Systems</td>
+            <td class="ships-col-type">Combat</td>
+            <td>vehicle</td>
+          </tr>
+          <tr data-name="storm" data-manufacturer="Tumbril Land Systems" data-type="Combat" data-size="vehicle" data-kind="vehicle">
+            <td>Storm</td>
+            <td>Tumbril Land Systems</td>
+            <td class="ships-col-type">Combat</td>
+            <td>vehicle</td>
+          </tr>
+          <tr data-name="storm aa" data-manufacturer="Tumbril Land Systems" data-type="Combat" data-size="vehicle" data-kind="vehicle">
+            <td>Storm AA</td>
+            <td>Tumbril Land Systems</td>
+            <td class="ships-col-type">Combat</td>
+            <td>vehicle</td>
+          </tr>
+          <tr data-name="mauler destroyer" data-manufacturer="Vanduul Clans" data-type="" data-size="" data-kind="ship">
+            <td>Mauler Destroyer</td>
+            <td>Vanduul Clans</td>
+            <td class="ships-col-type"></td>
+            <td></td>
+          </tr>
+        </tbody>
+      </table>
+    </main>
     <main id="discord-page" class="discord-page">
       <h1>Discord</h1>
       <p class="discord-lead">Slash commands for the goon.vc bot. This is the same help as <code>/help</code>, with every command and argument written out.</p>
@@ -3924,6 +5733,7 @@ html[data-look=bright]{color-scheme:light}
         var isDiscord = path.toLowerCase() === "/services/discord";
         var bountiesBase = "/bounties";
         var isBounties = path.toLowerCase() === bountiesBase;
+        var isShips = path.toLowerCase() === "/ships";
         var bountyEl = path.toLowerCase().indexOf(bountiesBase + '/') === 0 ? document.getElementById('bounty-page') : null;
         var isPermafleet = path.toLowerCase() === permafleetPath.toLowerCase();
         var isSchedule = path.toLowerCase() === schedulePath.toLowerCase();
@@ -3950,7 +5760,7 @@ html[data-look=bright]{color-scheme:light}
         var scheduleEl = document.getElementById('permafleet-schedule');
 
         if (home) {
-          home.style.display = (!isLogin && !isDiscord && !isRsiClaim && !isWaiting && !isMembers && !isMember && !isAdmin && !isCampaigns && !isEvents && !isOperations && !isIdleRPG && !idlerpgPlayerEl && !isOrganizations && !orgEl && !isRedArmy && !isResources && !isGoonCitizen && !isLeaderboard && !toolEl && !isDrills && !drillEl && !isTournaments && !tournamentEl && !isLeagues && !leagueEl && !isClips && !isClipTimeline && !clipProjectEl && !marketEl && !isBounties && !bountyEl && !isPermafleet && !isSchedule && !isSquadrons && !squadronEl && !isOperate && !isOnboarding && !isVotes && !voteEl && !isFederations && !federationEl) ? 'block' : 'none';
+          home.style.display = (!isLogin && !isDiscord && !isRsiClaim && !isWaiting && !isMembers && !isMember && !isAdmin && !isCampaigns && !isEvents && !isOperations && !isIdleRPG && !idlerpgPlayerEl && !isOrganizations && !orgEl && !isRedArmy && !isResources && !isGoonCitizen && !isLeaderboard && !toolEl && !isDrills && !drillEl && !isTournaments && !tournamentEl && !isLeagues && !leagueEl && !isClips && !isClipTimeline && !clipProjectEl && !marketEl && !isBounties && !bountyEl && !isShips && !isPermafleet && !isSchedule && !isSquadrons && !squadronEl && !isOperate && !isOnboarding && !isVotes && !voteEl && !isFederations && !federationEl) ? 'block' : 'none';
         }
         if (login) login.style.display = isLogin ? 'block' : 'none';
         var rsiClaimEl = document.getElementById('rsi-page');
@@ -4024,6 +5834,8 @@ html[data-look=bright]{color-scheme:light}
         if (bountiesEl) bountiesEl.style.display = isBounties ? 'block' : 'none';
         var bountyPageEl = document.getElementById('bounty-page');
         if (bountyPageEl) bountyPageEl.style.display = bountyEl ? 'block' : 'none';
+        var shipsEl = document.getElementById('ships-page');
+        if (shipsEl) shipsEl.style.display = isShips ? 'block' : 'none';
         if (permafleetEl) permafleetEl.style.display = isPermafleet ? 'block' : 'none';
         document.body.classList.toggle('op-active', isPermafleet);
         if (scheduleEl) scheduleEl.style.display = isSchedule ? 'block' : 'none';
@@ -4073,6 +5885,7 @@ html[data-look=bright]{color-scheme:light}
         else if (marketEl) document.title = "MARKET — GOON SQUAD";
         else if (isDiscord) document.title = "DISCORD — GOON SQUAD";
         else if (isBounties || bountyEl) document.title = "BOUNTIES — GOON SQUAD";
+        else if (isShips) document.title = "SHIPS — GOON SQUAD";
         else if (orgEl) document.title = (orgEl.querySelector('h1') || {}).textContent + ' — GOON SQUAD';
         else if (isPermafleet) document.title = "PERMAFLEET — GOON SQUAD";
         else if (isSchedule) document.title = "PERMAFLEET Weekly Ops — GOON SQUAD";
@@ -4446,6 +6259,13 @@ html[data-look=bright]{color-scheme:light}
           profileLink.textContent = 'View your profile »';
           profileLine.appendChild(profileLink);
           sessionBox.appendChild(profileLine);
+          if (member.passportRelink) {
+            // Signed in the old way: Passport now gives each site its own key.
+            var relink = document.createElement('p');
+            relink.id = 'login-passport-relink';
+            relink.textContent = 'Passport now signs you in to each site with a key just for that site. Press Passport once to link the new key to this profile, so Passport keeps signing you in here.';
+            sessionBox.appendChild(relink);
+          }
           if (member.admin) {
             var adminLine = document.createElement('p');
             var adminA = document.createElement('a');
@@ -4514,7 +6334,9 @@ html[data-look=bright]{color-scheme:light}
           setBusy(true);
           askPassport(linking, function (text) { status.textContent = text; }).then(function (j) {
             setBusy(false);
-            status.textContent = j.linked ? linkedMessage(j.linked, j.merged) : 'Signed in.';
+            status.textContent = j.linked ? linkedMessage(j.linked, j.merged)
+              : j.returning ? 'Signed in with a new Passport key. Passport now gives each site its own key, so goon.vc does not know this one yet. Had a profile here before? Press Discord to link your Discord account, and your old profile comes back.'
+                : 'Signed in.';
             showMember(j.member);
           }).catch(function (error) {
             setBusy(false);
@@ -4526,7 +6348,7 @@ html[data-look=bright]{color-scheme:light}
     <script src="/scripts/rsi-claim.js?v=b9b9c626c500" defer></script>
     <script src="/scripts/waiting.js?v=2bcda6fc14fb" defer></script>
     <script src="/scripts/members.js?v=b0d7925899d8" defer></script>
-    <script src="/scripts/admin.js?v=9e0b68b6f9b1" defer></script>
+    <script src="/scripts/admin.js?v=06af97b5c01a" defer></script>
     <script src="/scripts/campaigns.js?v=fb6d8adca268" defer></script>
     <script type="text/javascript">
       (function () {
@@ -5195,8 +7017,8 @@ html[data-look=bright]{color-scheme:light}
       boards.forEach(function (board) { observer.observe(board); });
     })();
   </script>
-    <script src="/scripts/melee-rotation-drill.js?v=f8b2f3f656dc" defer></script>
-    <script src="/scripts/tournament-bracket.js?v=479a824db60a" defer></script>
+    <script src="/scripts/melee-rotation-drill.js?v=ee3092baf25e" defer></script>
+    <script src="/scripts/tournament-bracket.js?v=59df6854ce50" defer></script>
     <script src="/scripts/tournaments.js?v=aa472dec7d92" defer></script>
     <script src="/scripts/leagues.js?v=01d42380da36" defer></script>
     <script src="/scripts/clip-library.js?v=5ff7d073bb53" defer></script>
@@ -5257,6 +7079,7 @@ html[data-look=bright]{color-scheme:light}
     </script>
     <script src="/scripts/market.js?v=344ce1e3179b" defer></script>
     <script src="/scripts/bounties.js?v=642fd52b5d74" defer></script>
+    <script src="/scripts/ships.js?v=0886c2bf943f" defer></script>
     <script src="/scripts/discord.js?v=bde5e17f9355" defer></script>
     <script type="text/javascript">
       (function () {

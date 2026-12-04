@@ -69,6 +69,7 @@
       });
     }
     if (report.welcomed != null) bits.push(report.welcomed + ' welcomed');
+    if (report.asked != null) bits.push(report.asked + ' asked');
     if (report.error) bits.push(report.error);
     return bits.length ? bits.join(' · ') : 'Nothing sent yet.';
   }
@@ -254,6 +255,7 @@
 
     text(document.getElementById('admin-checkins'), runLine('Check-ins', body.checkins));
     text(document.getElementById('admin-welcome'), runLine('Welcome DMs', body.welcome));
+    text(document.getElementById('admin-hangars'), runLine('Hangar refresh DMs', body.hangars));
 
     var members = body.members || [];
     var list = document.getElementById('admin-members');
