@@ -1030,9 +1030,15 @@ reading history (gateway posts are still noted). The bot needs View Channel +
 Read Message History.
 `/clips` is the public clip library and editor (`services/clips.js`, `GOON_CLIPS_STORE`
 default `stores/clips`: a Fabric Store plus `media/`, `renders/`, `tmp/`; routes
-under `/services/clips`). No sign-in: anyone may browse, edit, and render; a
-signed-in member's display name goes on their changes (`identify`), otherwise
-`null`. A render of a project revision that is queued, running, or done is
+under `/services/clips`). Anyone may browse and watch; every change (create or
+save a project, render, fix a clip's timing, `POST /refresh`) needs a signed-in
+member and answers 401 without one (`requireSignIn`). Their display name goes on
+the change (`identify`). `GET /services/clips` carries `viewer: { signedIn,
+name }` and the project `limits` (`segments`, `sources`, `seconds`); the editor
+hides its editing controls and links `/sessions` when signed out. Add All puts
+the session's playable clips into the program in recording order within those
+limits; Remove All empties it. A project started from a session gets the
+session's voice as overlays, leaving out what would pass a limit. A render of a project revision that is queued, running, or done is
 reused, and new renders are refused (429) while `maxQueuedRenders` wait.
 Discord REST only: every guild the bot is in (`clips.guilds` narrows it), text,
 announcement, forum, and media channels matching `clips.channels`

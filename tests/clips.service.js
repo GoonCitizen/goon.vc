@@ -259,7 +259,8 @@ describe('clips', function () {
       }
       if (command === 'ffmpeg') {
         if (opts.onStdout) opts.onStdout('frame=10\nout_time_us=2000000\nprogress=continue\n');
-        fs.writeFileSync(args[args.length - 1], 'FAKE-OUTPUT-' + path.basename(args[args.length - 1]));
+        // A tool check (`ffmpeg -version`) names no output file.
+        if (!String(args[args.length - 1]).startsWith('-')) fs.writeFileSync(args[args.length - 1], 'FAKE-OUTPUT-' + path.basename(args[args.length - 1]));
         return { code: 0, stdout: '', stderr: '' };
       }
       return { code: 1, stdout: '', stderr: 'unexpected command' };
@@ -410,14 +411,25 @@ describe('clips', function () {
       }
     });
 
-    it('needs no sign-in, and names signed-in members on their changes', async function () {
-      assert.strictEqual((await request('GET', '/services/clips', { member: false })).status, 200);
+    it('lets anyone browse, and needs a signed-in member for every change', async function () {
+      const open = await request('GET', '/services/clips', { member: false });
+      assert.strictEqual(open.status, 200);
+      assert.deepStrictEqual(open.json.viewer, { signedIn: false, name: null });
+      assert.deepStrictEqual(open.json.limits, { segments: 200, sources: 40, seconds: 600 });
       assert.strictEqual((await request('GET', '/services/clips/5001/proxy', { member: false })).status, 200);
-      const anonymous = await request('PATCH', '/services/clips/5001', { member: false, body: { syncOffsetMs: 100 } });
-      assert.strictEqual(anonymous.status, 200, anonymous.raw);
-      assert.strictEqual(anonymous.json.override.by, null);
-      await request('PATCH', '/services/clips/5001', { member: false, body: { syncOffsetMs: 0 } });
-      await clips._updateClip('5001', (record) => { record.log = []; });
+      assert.strictEqual((await request('GET', '/services/clips/projects', { member: false })).status, 200);
+      for (const [method, url, body] of [
+        ['PATCH', '/services/clips/5001', { syncOffsetMs: 100 }],
+        ['POST', '/services/clips/projects', { name: 'Anonymous cut' }],
+        ['POST', '/services/clips/refresh', {}]
+      ]) {
+        const refused = await request(method, url, { member: false, body });
+        assert.strictEqual(refused.status, 401, `${method} ${url}: ${refused.raw}`);
+        assert.match(refused.json.error, /Sign in/);
+      }
+      assert.ok(!((await clips.getClip('5001')).override || {}).syncOffsetMs, 'nothing changed');
+      const signed = await request('GET', '/services/clips');
+      assert.strictEqual(signed.json.viewer.signedIn, true);
     });
 
     it('lists clips and sessions without Discord user ids', async function () {
@@ -876,7 +888,8 @@ describe('clips', function () {
             : { streams: [{ codec_type: 'video', codec_name: 'h264', width: 1920, height: 1080 }], format: { duration: '600.0' } })
         };
       }
-      fs.writeFileSync(last, 'FAKE-' + path.basename(last));
+      // A tool check (`ffmpeg -version`) names no output file.
+      if (!String(last).startsWith('-')) fs.writeFileSync(last, 'FAKE-' + path.basename(last));
       return { code: 0, stdout: '', stderr: '' };
     }
 
@@ -1003,7 +1016,8 @@ describe('clips', function () {
         const height = Number((/(\d+)$/.exec(fs.readFileSync(last, 'utf8')) || [])[1]) || 1080;
         return { code: 0, stderr: '', stdout: JSON.stringify({ streams: [{ codec_type: 'video', codec_name: 'h264', width: Math.round(height * 16 / 9), height }], format: { duration: '12.0' } }) };
       }
-      fs.writeFileSync(last, 'FAKE');
+      // A tool check (`ffmpeg -version`) names no output file.
+      if (!String(last).startsWith('-')) fs.writeFileSync(last, 'FAKE');
       return { code: 0, stdout: '', stderr: '' };
     }
 
@@ -1188,7 +1202,8 @@ describe('clips', function () {
         const seconds = /videos\/555/.test(fs.readFileSync(last, 'utf8')) ? 3600 : 10800;
         return { code: 0, stderr: '', stdout: JSON.stringify({ streams: [{ codec_type: 'video', codec_name: 'h264', width: 1280, height: 720 }, { codec_type: 'audio' }], format: { duration: String(seconds) } }) };
       }
-      fs.writeFileSync(last, 'FAKE');
+      // A tool check (`ffmpeg -version`) names no output file.
+      if (!String(last).startsWith('-')) fs.writeFileSync(last, 'FAKE');
       return { code: 0, stdout: '', stderr: '' };
     }
 
@@ -1418,7 +1433,8 @@ describe('clips', function () {
     async function fakeRun (command, args) {
       runs.push([command, args]);
       if (command === 'ffmpeg') {
-        fs.writeFileSync(args[args.length - 1], 'FAKE-' + path.basename(args[args.length - 1]));
+        // A tool check (`ffmpeg -version`) names no output file.
+        if (!String(args[args.length - 1]).startsWith('-')) fs.writeFileSync(args[args.length - 1], 'FAKE-' + path.basename(args[args.length - 1]));
         return { code: 0, stdout: '', stderr: '' };
       }
       return { code: 1, stdout: '', stderr: 'unexpected command' };
@@ -1492,8 +1508,11 @@ describe('clips', function () {
         channel: 'PERMAFLEET',
         notice: false
       });
-      assert.deepStrictEqual(clips.consent('7002', true), { listening: true, included: true });
-      assert.deepStrictEqual(clips.consent('7002', false), { listening: true, included: false });
+      assert.deepStrictEqual(clips.consent('7002', true, 'old-notice'), { listening: true, included: false, stale: true }, 'no notice posted: nothing to opt in on');
+      clips._consentMessage = { id: 'notice-2' };
+      assert.deepStrictEqual(clips.consent('7002', true, 'old-notice'), { listening: true, included: false, stale: true }, 'a notice from an earlier recording does not opt in');
+      assert.deepStrictEqual(clips.consent('7002', true, 'notice-2'), { listening: true, included: true });
+      assert.deepStrictEqual(clips.consent('7002', false, 'old-notice'), { listening: true, included: false }, 'opting out works from any notice');
       await assert.rejects(
         () => clips.listen({ guildId: 'g1', channelId: 'c2', channelName: 'ops' }),
         /Already listening in #PERMAFLEET/
@@ -1552,6 +1571,29 @@ describe('clips', function () {
       assert.strictEqual(overlay.at, 2);
       assert.strictEqual(overlay.out, 0.5);
       assert.strictEqual(project.segments[0].clipId, '5001');
+
+      // More voice than a project may hold leaves the extra voice out instead
+      // of refusing the project.
+      for (const second of [4, 6]) {
+        await clips._ingestVoiceChunk({
+          pcm: pcm(0.5),
+          startedAt: Date.parse(`2026-11-09T20:00:0${second}Z`),
+          durationMs: 500,
+          speakers: [{ id: '7001', name: 'Ace' }],
+          channelName: 'PERMAFLEET'
+        });
+      }
+      const fuller = (await clips.sessions()).find((entry) => entry.clips.some((row) => row.id === '5001'));
+      assert.ok(fuller.voiceCount >= 3, `voice chunks: ${fuller.voiceCount}`);
+      const limit = clips.settings.maxRenderSources;
+      clips.settings.maxRenderSources = 2;
+      try {
+        const capped = await clips.createProject({ name: 'Raid night, capped', sessionId: fuller.id, segments: [{ clipId: '5001', in: 0, out: 4 }] });
+        assert.strictEqual(new Set(capped.segments.map((segment) => segment.clipId)).size, 2);
+        assert.strictEqual(capped.segments[0].clipId, '5001', 'supplied segments come first');
+      } finally {
+        clips.settings.maxRenderSources = limit;
+      }
     });
   });
 });

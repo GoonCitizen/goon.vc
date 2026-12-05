@@ -308,6 +308,14 @@ describe('Market service', function () {
     await market.syncForum();
     const again = await route(market, 'GET', `/services/market/listings/${listing.id}`);
     assert.strictEqual(again.body.title, 'WTS Cutlass Black LTI (price drop)');
+
+    assert.strictEqual(market.listings.get(listing.id).seller, null);
+    const author = await members.memberFor(`discord:${SELLER_DISCORD}`, { create: true, displayName: 'Drake Fan' });
+    await market.syncForum();
+    assert.strictEqual(market.listings.get(listing.id).seller, author.id, 'the forum author owns the listing once they sign in');
+    assert.strictEqual(market.listings.get(listing.id).sellerAccount, null);
+    const mine = await route(market, 'GET', `/services/market/listings/${listing.id}`);
+    assert.ok(!JSON.stringify(mine.body).includes(SELLER_DISCORD), 'still no Discord user ids');
   });
 
   it('does not mirror a forum everyone cannot view', async function () {

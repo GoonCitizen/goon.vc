@@ -104,4 +104,32 @@ describe('bounty board service', function () {
     const again = await board.claim(posted.id, hunter);
     assert.strictEqual(again.status, 'claimed');
   });
+  it('keeps a merged member in charge of their bounties, across a restart', async function () {
+    const posted = await route(board, 'POST', '/services/bounties', { as: poster, body: { target: 'BadGuy', reward: '150k' } });
+    const id = posted.body.bounty.id;
+    await route(board, 'POST', `/services/bounties/${id}/claim`, { as: hunter });
+    const survivor = member('d'.repeat(16), 'Poster', 'PosterHandle');
+    const merged = { [poster.id]: survivor };
+    board.settings.members.resolve = async (key) => merged[key] || null;
+    assert.strictEqual(await board.relinkMembers(), 1);
+    assert.strictEqual((await route(board, 'GET', `/services/bounties/${id}`, { as: survivor })).body.bounty.you, 'poster');
+    await board.stop();
+    board = new Bounties({ path: dir, members: board.settings.members });
+    await board.start();
+    const confirmed = await route(board, 'POST', `/services/bounties/${id}/confirm`, { as: survivor });
+    assert.strictEqual(confirmed.status, 200);
+    assert.strictEqual(confirmed.body.bounty.status, 'paid');
+  });
+
+  it('leaves the board unchanged when a write fails', async function () {
+    const posted = await route(board, 'POST', '/services/bounties', { as: poster, body: { target: 'BadGuy', reward: '150k' } });
+    const id = posted.body.bounty.id;
+    const set = board.store.set.bind(board.store);
+    board.store.set = async () => { throw new Error('disk full'); };
+    const failed = await route(board, 'POST', `/services/bounties/${id}/claim`, { as: hunter });
+    assert.strictEqual(failed.status, 500);
+    board.store.set = set;
+    assert.strictEqual((await route(board, 'GET', `/services/bounties/${id}`)).body.bounty.status, 'open');
+    assert.strictEqual((await route(board, 'POST', `/services/bounties/${id}/claim`, { as: hunter })).status, 200);
+  });
 });

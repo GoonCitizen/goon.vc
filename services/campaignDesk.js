@@ -186,13 +186,15 @@ class CampaignDesk {
   }
 
   /**
-   * Preview a draft, then send that preview now. A campaign already
-   * scheduled from a preview is sent with that preview.
+   * Send the preview the operator was shown, and only that one. Every
+   * broadcast starts from a preview naming its recipients: a send never
+   * makes a new preview, so an audience nobody has seen is never messaged.
    * @param {string} id
    * @param {{ by: string, discord: string }} actor
+   * @param {string} shown the preview id the operator reviewed
    * @returns {Promise<Object>}
    */
-  async send (id, actor) {
+  async send (id, actor, shown) {
     const campaigns = this.campaigns;
     if (!campaigns || typeof campaigns.schedule !== 'function') throw fail(404, 'Campaigns are not running.');
     if (!actor || !actor.discord) throw fail(403, 'Sign in with Discord to send a campaign.');
@@ -200,16 +202,11 @@ class CampaignDesk {
     if (!['draft', 'scheduled'].includes(current.status)) {
       throw fail(409, `This campaign is ${current.status}.`);
     }
-    let previewId = current.preview && current.preview.id;
-    let recipients = null;
-    if (current.status === 'draft') {
-      const shown = await this.preview(id);
-      previewId = shown.id;
-      recipients = shown.recipients;
-    }
-    if (!previewId) throw fail(409, 'Preview this campaign before sending it.');
+    const previewId = current.preview && current.preview.id;
+    if (!previewId || !shown) throw fail(409, 'Preview this campaign and check who it reaches before sending it.');
+    if (String(shown) !== String(previewId)) throw fail(409, 'This campaign was previewed again since you looked. Preview it again before sending.');
     const sent = await campaigns.schedule(id, { preview: previewId, by: actor.by, discord: actor.discord });
-    return { campaign: inspect(sent), recipients };
+    return { campaign: inspect(sent) };
   }
 
   middleware () {
@@ -238,7 +235,8 @@ class CampaignDesk {
         }
         if (parts.length === 2 && parts[1] === 'send' && method === 'POST') {
           const discord = discordId(current.member);
-          const sent = await this.send(id, { by: current.member.displayName || null, discord });
+          const shown = req.body && typeof req.body === 'object' ? req.body.preview : null;
+          const sent = await this.send(id, { by: current.member.displayName || null, discord }, shown);
           return sendJson(res, 200, Object.assign({ ok: true }, sent));
         }
         return sendJson(res, 404, { error: 'Not found' });

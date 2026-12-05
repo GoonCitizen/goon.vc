@@ -2279,6 +2279,13 @@
           <div class="operation-links"><a class="goon-button" href="/resources/gooncitizen">Open</a><a class="goon-button" href="https://github.com/GoonCitizen/star-citizen-live" target="_blank" rel="noopener">Source on GitHub</a></div>
         </article>
 <article class="operation-card">
+          <h2 class="operation-name"><a href="/resources/developers">Developers</a></h2>
+          <p class="operation-tagline">A field guide to building on Fabric.</p>
+          <p class="operation-summary">How the Fabric projects behind GoonCitizen, Hub, and Passport fit together, and how to run all of them from source.</p>
+          
+          <div class="operation-links"><a class="goon-button" href="/resources/developers">Developer briefing</a></div>
+        </article>
+<article class="operation-card">
           <h2 class="operation-name"><a href="/drills">Drills</a></h2>
           <p class="operation-tagline">Flight training you can run on a second screen.</p>
           <p class="operation-summary">Interactive flight-training drills. Run them on a second screen while you fly.</p>
@@ -6349,7 +6356,7 @@ html[data-look=bright]{color-scheme:light}
     <script src="/scripts/waiting.js?v=2bcda6fc14fb" defer></script>
     <script src="/scripts/members.js?v=b0d7925899d8" defer></script>
     <script src="/scripts/admin.js?v=06af97b5c01a" defer></script>
-    <script src="/scripts/campaigns.js?v=fb6d8adca268" defer></script>
+    <script src="/scripts/campaigns.js?v=025104fb1550" defer></script>
     <script type="text/javascript">
       (function () {
         var page = document.getElementById("home-page");
@@ -7021,8 +7028,8 @@ html[data-look=bright]{color-scheme:light}
     <script src="/scripts/tournament-bracket.js?v=59df6854ce50" defer></script>
     <script src="/scripts/tournaments.js?v=aa472dec7d92" defer></script>
     <script src="/scripts/leagues.js?v=01d42380da36" defer></script>
-    <script src="/scripts/clip-library.js?v=5ff7d073bb53" defer></script>
-    <script src="/scripts/clip-timeline-editor.js?v=c9a9af7dfad0" defer></script>
+    <script src="/scripts/clip-library.js?v=e6a93bf80323" defer></script>
+    <script src="/scripts/clip-timeline-editor.js?v=9194b94cdfd6" defer></script>
     <script type="text/javascript">
       (function () {
         var base = "/clips";
@@ -7042,6 +7049,7 @@ html[data-look=bright]{color-scheme:light}
           if (!library) return;
           library.setAttribute('base', host.getAttribute('data-base') || base);
           library.setAttribute('timeline', host.getAttribute('data-timeline'));
+          library.setAttribute('login', host.getAttribute('data-login') || '/sessions');
           if (params.get('clip')) library.setAttribute('clip', params.get('clip'));
           library.setAttribute('src', host.getAttribute('data-api'));
           library.addEventListener('clipopen', function (event) { setQuery('clip', event.detail.id); });

@@ -40,12 +40,31 @@ async function fetchOrganization (symbol) {
   return parseRsiOrganization(await res.text(), symbol);
 }
 
+/**
+ * A refresh rebuilds `links` from the RSI page alone. Keep links curated by
+ * hand (a Discord invite the RSI page doesn't carry) instead of dropping them.
+ * @param {Object} fresh the parsed record
+ * @param {Object} [kept] the previous record for the same symbol
+ * @returns {Object} fresh
+ */
+function keepCuratedLinks (fresh, kept) {
+  if (!kept || !Array.isArray(kept.links)) return fresh;
+  const links = Array.isArray(fresh.links) ? fresh.links : [];
+  const seen = new Set(links.map((link) => String(link.href || '').toLowerCase()));
+  for (const link of kept.links) {
+    if (link && link.href && !seen.has(String(link.href).toLowerCase())) links.push(link);
+  }
+  fresh.links = links;
+  return fresh;
+}
+
 async function main () {
   const previous = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : { organizations: [] };
   const organizations = [];
   for (const member of MEMBERS) {
     try {
-      organizations.push(Object.assign({ displayName: member.displayName }, await fetchOrganization(member.symbol)));
+      const kept = (previous.organizations || []).find((o) => o.symbol === member.symbol);
+      organizations.push(keepCuratedLinks(Object.assign({ displayName: member.displayName }, await fetchOrganization(member.symbol)), kept));
       console.log(`[ORGS] ${member.symbol} ok`);
     } catch (error) {
       const kept = (previous.organizations || []).find((o) => o.symbol === member.symbol);
@@ -55,7 +74,7 @@ async function main () {
     }
   }
   try {
-    const smus = await fetchOrganization(MONKEY_BUSINESS.source);
+    const smus = keepCuratedLinks(await fetchOrganization(MONKEY_BUSINESS.source), (previous.organizations || []).find((org) => org.symbol === MONKEY_BUSINESS.symbol));
     if (!smus.links.some((link) => /discord\.gg\/spacemonkey/i.test(link.href))) {
       smus.links.push({ label: 'Discord', href: 'https://discord.gg/SpaceMonkey' });
     }
@@ -80,7 +99,11 @@ async function main () {
   console.log(`[ORGS] wrote ${organizations.length} organizations to ${path.relative(process.cwd(), OUT)}`);
 }
 
-main().catch((error) => {
-  console.error('[ORGS]', error.message);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error('[ORGS]', error.message);
+    process.exit(1);
+  });
+}
+
+module.exports = { keepCuratedLinks };

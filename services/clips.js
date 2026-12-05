@@ -236,6 +236,8 @@ class Clips {
    * @param {number} [settings.maxQueuedRenders] Renders waiting at once before new ones are refused.
    * @param {Object} [settings.voice] Join-when-requested voice capture: `enabled`, `chunkMs`,
    *   `silenceMs`, `idleMs`, `maxConcurrent` (always 1). `GOON_CLIPS_VOICE=0` turns it off.
+   * @param {Function} [settings.identify] `(req) => name|null`, the signed-in member's display name.
+   * @param {boolean} [settings.requireSignIn] Writes need `identify` to name someone (default true).
    * @param {Object} [settings.operations] Shared operations gateway (`@fabric/discord`); Clips
    *   joins through `operations.discord.client`, it never logs in itself.
    * @param {Function} [settings.identify] `async (req) => string|null` — the signed-in member's display name.
@@ -290,6 +292,10 @@ class Clips {
       ffprobePath: 'ffprobe',
       ytdlpPath: 'yt-dlp',
       identify: null,
+      // Saving a project, starting a render, editing a clip's timing and
+      // asking Discord for new clips all need a signed-in member (`identify`
+      // answers with their name). Browsing stays open to everyone.
+      requireSignIn: true,
       log: null,
       operations: null,
       now: () => Date.now()
@@ -554,9 +560,20 @@ class Clips {
    * @param {boolean} yes
    * @returns {{ listening: boolean, included: boolean }}
    */
-  consent (userId, yes) {
+  /**
+   * @param {string} userId
+   * @param {boolean} yes
+   * @param {string} [messageId] the notice whose button was pressed
+   * @returns {{ listening: boolean, included: boolean, stale?: boolean }}
+   */
+  consent (userId, yes, messageId) {
     if (!this._capture || !this._capture.connected) return { listening: false, included: false };
     if (this._voiceIsBot(userId)) return { listening: true, included: false };
+    // A Record me press counts only on this recording's notice. A notice left
+    // over from an earlier recording (cleanup can fail) must not opt anyone
+    // into this one. Opting out works from any notice.
+    const notice = this._consentMessage && this._consentMessage.id ? String(this._consentMessage.id) : null;
+    if (yes && (!notice || String(messageId || '') !== notice)) return { listening: true, included: false, stale: true };
     return { listening: true, included: this._capture.consent(userId, yes) };
   }
 
@@ -2230,6 +2247,11 @@ class Clips {
         }
       }),
       stills: { seconds: this._stillMs() / 1000, maxSeconds: this.settings.maxStillSeconds },
+      limits: {
+        segments: this.settings.maxSegments,
+        sources: this.settings.maxRenderSources,
+        seconds: this.settings.maxRenderSeconds
+      },
       channels,
       clips: clips
         .sort((a, b) => String(b.postedAt).localeCompare(String(a.postedAt)))
@@ -2384,12 +2406,23 @@ class Clips {
   async createProject (input = {}, by) {
     const name = text(input.name, LIMITS.name);
     if (name.length < 2) throw fail(400, 'A project needs a name.');
-    let raw = Array.isArray(input.segments) ? input.segments.slice() : [];
+    const raw = Array.isArray(input.segments) ? input.segments.slice() : [];
     if (input.sessionId) {
+      // The session's voice goes in as overlays, within what a project may
+      // hold: segments the caller supplied come first, and voice that would
+      // break a limit is left out instead of refusing the whole project.
       const overlays = await this._voiceOverlaysForSession(input.sessionId);
-      const seen = new Set(raw.map((segment) => segment && segment.clipId).filter(Boolean));
+      const sources = new Set(raw.map((segment) => segment && segment.clipId).filter(Boolean));
+      const hasPicture = raw.some((segment) => segment && segment.at === undefined);
+      const maxSeconds = this.settings.maxRenderSeconds;
       for (const overlay of overlays) {
-        if (!seen.has(overlay.clipId)) raw.push(overlay);
+        if (raw.length >= this.settings.maxSegments) break;
+        if (sources.has(overlay.clipId)) continue;
+        if (sources.size >= this.settings.maxRenderSources) break;
+        // With no picture, the film is as long as its voice.
+        if (!hasPicture && overlay.at + (overlay.out - overlay.in) > maxSeconds) continue;
+        raw.push(overlay);
+        sources.add(overlay.clipId);
       }
     }
     const segments = await this._segments(raw);
@@ -2751,8 +2784,9 @@ class Clips {
   }
 
   /**
-   * Express middleware for `/services/clips/*`. Open to everyone; changes carry
-   * the signed-in member's display name when there is one.
+   * Express middleware for `/services/clips/*`. Anyone may browse; every
+   * change (projects, renders, clip timing, a Discord check) needs a
+   * signed-in member and carries their display name.
    * @returns {Function}
    */
   middleware () {
@@ -2763,9 +2797,18 @@ class Clips {
       const parts = pathname.slice(BASE.length).split('/').filter(Boolean);
       Promise.resolve().then(async () => {
         const read = method === 'GET' || method === 'HEAD';
-        const by = !read && typeof this.settings.identify === 'function'
+        // Writes always ask who is signed in; of the reads, only the library
+        // does (so the page can offer Save or a sign-in link).
+        const ask = !read || (!parts.length && method === 'GET');
+        const by = ask && typeof this.settings.identify === 'function'
           ? await Promise.resolve(this.settings.identify(req)).catch(() => null)
           : null;
+        if (!read && !by && this.settings.requireSignIn !== false) {
+          throw fail(401, 'Sign in to save projects, render, or change clips.');
+        }
+        if (!parts.length && read) {
+          return [200, Object.assign(await this.list(), { viewer: { signedIn: !!by, name: by || null } })];
+        }
         return this._route(req, res, method, parts, by || null);
       }).then((result) => {
         if (Array.isArray(result)) return sendJson(res, result[0], result[1]);

@@ -163,11 +163,18 @@ describe('campaign desk', function () {
     const shown = await request('/services/campaigns/abcdabcdabcd/preview', { method: 'POST', headers: { Cookie: 'goon.member=admin' } });
     assert.deepStrictEqual(shown.json.recipients, [{ name: 'Kersa' }]);
 
-    const sent = await request('/services/campaigns/abcdabcdabcd/send', { method: 'POST', headers: { Cookie: 'goon.member=admin' } });
+    const json = { Cookie: 'goon.member=admin', 'Content-Type': 'application/json' };
+    const unseen = await request('/services/campaigns/abcdabcdabcd/send', { method: 'POST', headers: json, body: '{}' });
+    assert.strictEqual(unseen.status, 409, 'a send names the preview it was shown');
+    const stale = await request('/services/campaigns/abcdabcdabcd/send', { method: 'POST', headers: json, body: JSON.stringify({ preview: 'preview0' }) });
+    assert.strictEqual(stale.status, 409, 'an older preview is refused');
+    assert.match(stale.json.error, /previewed again/);
+    assert.ok(!scheduled, 'nothing was scheduled');
+
+    const sent = await request('/services/campaigns/abcdabcdabcd/send', { method: 'POST', headers: json, body: JSON.stringify({ preview: shown.json.id }) });
     assert.strictEqual(sent.status, 200, sent.text);
     assert.strictEqual(sent.json.campaign.status, 'sending');
     assert.deepStrictEqual(scheduled, { preview: 'preview1', by: 'remaeus', discord: OPERATOR });
-    assert.deepStrictEqual(sent.json.recipients, [{ name: 'Kersa' }]);
     assert.ok(!sent.text.includes(GUILD));
   });
 

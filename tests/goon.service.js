@@ -310,6 +310,7 @@ describe('goon.vc HTTP', function () {
       alliance: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-alliance-test-')) },
       market: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-market-test-')), sync: false, rateUrl: null },
       schedule: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-schedule-test-')), tick: false },
+      bounties: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-bounties-test-')) },
       listen: true
     });
     await site.start();
@@ -319,6 +320,16 @@ describe('goon.vc HTTP', function () {
   after(async function () {
     if (site) await site.stop();
     if (hubServer) await new Promise((resolve) => hubServer.close(resolve));
+  });
+
+  it('keeps every store out of ./stores, so npm test never writes to a live install', function () {
+    const live = path.resolve('stores');
+    const inside = [];
+    for (const [name, service] of Object.entries(site)) {
+      const where = service && service.settings && typeof service.settings.path === 'string' ? service.settings.path : null;
+      if (where && (path.resolve(where) + path.sep).startsWith(live + path.sep)) inside.push(`${name}: ${where}`);
+    }
+    assert.deepStrictEqual(inside, []);
   });
 
   function fetchJson (pathname, opts = {}) {
@@ -1239,7 +1250,7 @@ describe('goon.vc HTTP', function () {
     assert.ok(!res.body.includes('"111"'), 'no Discord ids');
   });
 
-  it('serves the clip library, timeline, and projects without sign-in', async function () {
+  it('serves the clip library, timeline, and projects to everyone, and saves only for members', async function () {
     const page = await fetchJson('/clips', { headers: { Accept: 'text/html' } });
     assert.strictEqual(page.status, 200);
     assert.ok(page.body.includes('<title>CLIPS — GOON SQUAD</title>'));
@@ -1266,9 +1277,32 @@ describe('goon.vc HTTP', function () {
       const res = await fetchJson(pathname);
       assert.strictEqual(res.status, 200, pathname);
     }
+    const library = await fetchJson('/services/clips');
+    assert.deepStrictEqual(library.json.viewer, { signedIn: false, name: null });
     const create = await fetchJson('/services/clips/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Open cut' }) });
-    assert.strictEqual(create.status, 201, create.body);
-    assert.strictEqual(create.json.createdBy, null);
+    assert.strictEqual(create.status, 401, create.body);
+    assert.match(create.json.error, /Sign in/);
+    assert.deepStrictEqual((await fetchJson('/services/clips/projects')).json.projects, [], 'nothing was saved');
+  });
+
+  it('serves the developer briefing under /resources, and sends the old addresses there', async function () {
+    const page = await fetchJson('/resources/developers', { headers: { Accept: 'text/html' } });
+    assert.strictEqual(page.status, 200);
+    assert.ok(page.body.includes('Building on Fabric'), 'the briefing, not the site shell');
+    assert.ok(!page.body.includes('id="clips-page"'));
+    assert.match(page.headers['content-security-policy'], /default-src 'none'/);
+    for (const old of ['/developers', '/developers.html', '/resources/developers.html']) {
+      const res = await new Promise((resolve, reject) => {
+        http.get({ hostname: '127.0.0.1', port: sitePort, path: old, headers: { Accept: 'text/html' } }, (incoming) => {
+          incoming.resume();
+          resolve({ status: incoming.statusCode, location: incoming.headers.location });
+        }).on('error', reject);
+      });
+      assert.strictEqual(res.status, 302, old);
+      assert.strictEqual(res.location, '/resources/developers', old);
+    }
+    const resources = await fetchJson('/resources', { headers: { Accept: 'text/html' } });
+    assert.ok(resources.body.includes('<a href="/resources/developers">Developers</a>'), 'resources card');
   });
 
   it('redirects /permafleet to the PERMAFLEET operation page', async function () {
@@ -1647,6 +1681,7 @@ describe('goon.vc page paths', function () {
       alliance: { path: path.join(root, 'alliance') },
       market: { path: path.join(root, 'market'), sync: false, rateUrl: null },
       schedule: { path: path.join(root, 'schedule'), tick: false },
+      bounties: { path: path.join(root, 'bounties') },
       listen: true
     });
     await site.start();

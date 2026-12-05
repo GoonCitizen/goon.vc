@@ -156,6 +156,7 @@
   const SKELETON = `
     <style>${STYLE}</style>
     <p class="status" data-ref="status" role="status"></p>
+    <p class="status muted hidden" data-ref="signInNote"></p>
     <div class="bar">
       <span class="muted grow" data-ref="summary"></span>
       <button type="button" data-action="refresh" title="Look for clips posted since the last check">Check Discord</button>
@@ -282,6 +283,8 @@
         this.state.status = library.status || null;
         this.state.channels = library.channels || [];
         this.state.polling = !!library.polling;
+        // An older server doesn't say; it let everyone start projects.
+        this.state.signedIn = library.viewer ? !!library.viewer.signedIn : true;
         this.state.sessions = sessions.sessions || [];
         const dated = new Set();
         for (const session of this.state.sessions) {
@@ -392,7 +395,13 @@
       if (channels) parts.push(channels);
       if (s.polledAt) parts.push(`checked ${ago(Date.parse(s.polledAt))}`);
       this.ref.summary.textContent = parts.join(' · ');
-      this.shadowRoot.querySelector('[data-action="refresh"]').classList.toggle('hidden', !this.state.polling);
+      this.shadowRoot.querySelector('[data-action="refresh"]').classList.toggle('hidden', !this.state.polling || !this.state.signedIn);
+      const note = this.ref.signInNote;
+      note.classList.toggle('hidden', this.state.signedIn);
+      if (!this.state.signedIn) {
+        const login = this.getAttribute('login');
+        note.innerHTML = `${login ? `<a href="${esc(login)}">Sign in</a>` : 'Sign in'} to start a project from a session and save your cut. Anyone can watch.`;
+      }
       if (s.error) this._status(`Last check: ${s.error}`, true);
     }
 
@@ -471,7 +480,7 @@
           <span class="muted">${esc(longDuration(s.durationMs))} · ${counts(s.clipCount - (s.screenshotCount || 0) - (s.voiceCount || 0), s.screenshotCount || 0, s.voiceCount || 0)}${filtered} · ${esc(pilots)}</span>
           <span class="actions">
             <a class="button" href="${esc(this.timeline)}?session=${encodeURIComponent(s.id)}">Open timeline</a>
-            <button type="button" class="primary" data-action="start" data-session="${esc(s.id)}">Start a project</button>
+            ${this.state.signedIn ? `<button type="button" class="primary" data-action="start" data-session="${esc(s.id)}">Start a project</button>` : ''}
           </span>
         </div>
         <div class="grid">${cards}</div>
@@ -565,13 +574,21 @@
     async startProject (sessionId) {
       const session = this.state.sessions.find((s) => s.id === sessionId);
       if (!session) return;
-      const name = `${dayLabel(Date.parse(session.startsAt))} ${clockTime(Date.parse(session.startsAt))}`;
+      // Named for when it was flown and who flew it; renamed in the editor.
+      const pilots = (session.authors || []).slice(0, 3).join(', ') + ((session.authors || []).length > 3 ? ` +${session.authors.length - 3}` : '');
+      const name = `${dayLabel(Date.parse(session.startsAt))} ${clockTime(Date.parse(session.startsAt))}${pilots ? ` — ${pilots}` : ''}`.slice(0, 80);
       try {
         const project = await this._request('POST', '/projects', { name, sessionId });
         const path = `${this.base}/projects/${encodeURIComponent(project.id)}`;
         const event = new CustomEvent('projectopen', { cancelable: true, detail: { id: project.id, path } });
         if (this.dispatchEvent(event)) root.location.assign(path);
       } catch (error) {
+        if (error.status === 401) {
+          this.state.signedIn = false;
+          this._renderSummary();
+          this._renderSessions(true);
+          return;
+        }
         this._status(error.message, true);
       }
     }

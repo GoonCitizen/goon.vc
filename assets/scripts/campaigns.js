@@ -98,7 +98,10 @@
     actions.appendChild(button(detail ? 'Refresh' : 'Inspect', function () { inspect(campaign.id); }));
     if (detail && (detail.status === 'draft' || detail.status === 'scheduled')) {
       actions.appendChild(button('Preview', function () { preview(campaign.id, actions); }));
-      actions.appendChild(button('Send now', function () { send(campaign, actions); }));
+      var sendNow = button('Send now', function () { send(campaign, actions); });
+      // Only the preview on screen is sent: preview first, read the names, then send.
+      if (!detail.shownPreview) sendNow.disabled = true;
+      actions.appendChild(sendNow);
     }
     li.appendChild(actions);
     return li;
@@ -205,7 +208,10 @@
         actions.querySelectorAll('button').forEach(function (el) { el.disabled = false; });
         return;
       }
-      if (open[id]) open[id].recipients = r.j.recipients || [];
+      if (open[id]) {
+        open[id].recipients = r.j.recipients || [];
+        open[id].shownPreview = r.j.id || null;
+      }
       text(status, 'Preview ready.');
       load();
     }).catch(function () {
@@ -216,17 +222,26 @@
 
   function send (campaign, actions) {
     var name = campaign.title || campaign.id;
-    if (!window.confirm('Send “' + name + '” now to the people in its latest preview?')) return;
+    var shown = open[campaign.id] && open[campaign.id].shownPreview;
+    if (!shown) {
+      text(status, 'Preview it first and check who it reaches.');
+      return;
+    }
+    var count = (open[campaign.id].recipients || []).length;
+    if (!window.confirm('Send “' + name + '” now to the ' + count + ' people in the preview shown?')) return;
     actions.querySelectorAll('button').forEach(function (el) { el.disabled = true; });
     text(status, '');
-    call('/services/campaigns/' + campaign.id + '/send', { method: 'POST' }).then(function (r) {
+    call('/services/campaigns/' + campaign.id + '/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ preview: shown })
+    }).then(function (r) {
       if (!r.ok) {
         text(status, (r.j && r.j.error) || 'Could not send that campaign.');
         actions.querySelectorAll('button').forEach(function (el) { el.disabled = false; });
         return;
       }
       open[campaign.id] = r.j.campaign;
-      if (r.j.recipients) open[campaign.id].recipients = r.j.recipients;
       text(status, 'Sending “' + name + '”.');
       load();
     }).catch(function () {

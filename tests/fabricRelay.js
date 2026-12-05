@@ -299,6 +299,7 @@ describe('FabricRelay service', function () {
     assert.strictEqual(status.status, 'connected');
     assert.strictEqual(status.channels, 1);
     assert.ok(!JSON.stringify(status).includes('o7 pilots'), 'status carries no content');
+    assert.ok(!JSON.stringify(status).includes(GUILD), 'status carries no guild id');
     await relay.stop();
     assert.strictEqual(discord.client.listenerCount('messageCreate'), 0);
   });

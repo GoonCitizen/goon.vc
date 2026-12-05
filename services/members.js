@@ -121,6 +121,14 @@ function compact (object) {
   return Object.fromEntries(Object.entries(object || {}).filter(([, value]) => value !== undefined && value !== null));
 }
 
+// Discord avatar URLs embed the account id (`/avatars/<id>/<hash>`).
+// The directory must not publish that.
+function directoryAvatarUrl (url) {
+  const text = url ? String(url) : '';
+  if (!text || /cdn\.discordapp\.com\/avatars\/\d+\//i.test(text) || /\d{17,20}/.test(text)) return null;
+  return text;
+}
+
 /**
  * What a signed-in member sees of themselves: no account ids, only which
  * platforms are linked and which one this session signed in with. With
@@ -432,7 +440,7 @@ class Members extends EventEmitter {
       await this.store.set(PASSPORT_SITE_KEYS_KEY, record);
       this._passportRelinkRemaining = record.remaining;
     }
-    this.emit('log', 'MEMBERS', `Passport relinked for ${member.id}; ${this._passportRelinkRemaining || 0} to go`);
+    this.emit('log', 'MEMBERS', `Passport relinked; ${this._passportRelinkRemaining || 0} to go`);
     return member;
   }
 
@@ -1499,7 +1507,7 @@ class Members extends EventEmitter {
       id: member.id,
       path: this.profilePath(member.id),
       displayName: member.displayName || null,
-      avatarUrl: member.avatarUrl || null,
+      avatarUrl: directoryAvatarUrl(member.avatarUrl),
       platforms: Array.from(new Set(linkedAccounts(member).map((account) => account.platform))),
       createdAt: member.createdAt
     };
@@ -1512,7 +1520,7 @@ class Members extends EventEmitter {
       lastLoginAt: member.lastLoginAt || null,
       accounts: linkedAccounts(member).map((account) => profileAccountView(account, self)),
       rsiHandles: Members.rsiHandles(member)
-    }, self ? { nameChoices: nameChoices(member) } : {}, self && this.reviewsEnabled ? { review: this._reviewView(member) } : {});
+    }, self ? { avatarUrl: member.avatarUrl || null, nameChoices: nameChoices(member) } : {}, self && this.reviewsEnabled ? { review: this._reviewView(member) } : {});
   }
 
   // The directory is not open yet: it lists only the signed-in member.
@@ -1685,7 +1693,7 @@ class Members extends EventEmitter {
       }
     });
     await this._drop(`/rsi-claims/${memberId}`);
-    this.emit('log', 'MEMBERS', `RSI handle ${citizen.handle} claimed by member ${member.id}`);
+    this.emit('log', 'MEMBERS', `RSI handle ${citizen.handle} claimed`);
     this.emit('rsi', { member: member.id, handle: citizen.handle });
     return sendJson(res, 200, { ok: true, handle: citizen.handle, merged, handles: Members.rsiHandles(member) });
   }

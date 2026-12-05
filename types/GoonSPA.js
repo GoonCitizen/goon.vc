@@ -217,6 +217,8 @@ const DEFAULTS = {
   // Squadron pages that show the top of the ladder.
   leaderboardSquadrons: ['bravo-squadron'],
   gooncitizenPath: '/resources/gooncitizen',
+  // A standalone page (assets/resources/developers.html), not an SPA route.
+  developersPath: '/resources/developers',
   gooncitizenTagline: 'The companion app for Star Citizen.',
   gooncitizenSummary: 'A desktop app that tracks your in-game statistics and lets you coordinate with your friends through groups: shared chat, missions, and fleets.',
   gooncitizenDocumentTitle: 'GoonCitizen — GOON SQUAD',
@@ -611,6 +613,12 @@ class GoonSPA extends FabricSPA {
         tagline: this._site('gooncitizenTagline'),
         summary: this._site('gooncitizenSummary'),
         links: [{ label: 'Source on GitHub', href: this._site('gooncitizenRepoUrl') }]
+      }, {
+        name: 'Developers',
+        path: this._site('developersPath'),
+        tagline: 'A field guide to building on Fabric.',
+        summary: 'How the Fabric projects behind GoonCitizen, Hub, and Passport fit together, and how to run all of them from source.',
+        openLabel: 'Developer briefing'
       }, {
         name: 'Drills',
         path: drillsPath,

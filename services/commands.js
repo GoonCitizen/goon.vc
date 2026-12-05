@@ -1999,8 +1999,10 @@ class Commands {
     if (!clips || typeof clips.consent !== 'function') return this._private('Voice clips are not running right now.');
     const user = interaction.user || {};
     if (user.bot) return this._private('Bots aren’t recorded.');
-    const result = clips.consent(String(user.id), yes);
+    const message = interaction.message || {};
+    const result = clips.consent(String(user.id), yes, message.id ? String(message.id) : null);
     if (!result.listening) return this._private('Nobody is recording right now.');
+    if (result.stale) return this._private('That notice is from an earlier recording. Press Record me on the current notice in the voice channel.');
     if (yes) return this._private('You’re included. Talk in this channel is recorded into the clip library with your display name.');
     return this._private('You won’t be recorded. Press Record me if you change your mind.');
   }

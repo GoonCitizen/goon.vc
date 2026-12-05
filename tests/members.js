@@ -697,6 +697,12 @@ describe('Members', function () {
     assert.deepStrictEqual(profile.json.member.accounts.map((account) => [account.platform, account.label]), [['discord', '@mepilot']]);
     assert.strictEqual(profile.json.member.accounts[0].key, 'discord:500250000', 'its owner gets the key to unlink with');
     assert.ok(!JSON.stringify(directory.json).includes('500250000'), 'no account ids in the directory');
+    await members._refresh(me.id, { avatarUrl: 'https://cdn.discordapp.com/avatars/500250000/abcdef.png' });
+    const withAvatar = await request('/services/members/directory', { headers });
+    assert.strictEqual(withAvatar.json.members[0].avatarUrl, null, 'a Discord avatar URL would publish the account id');
+    assert.ok(!JSON.stringify(withAvatar.json).includes('500250000'), 'no account ids in the directory');
+    const ownAvatar = await request(`/services/members/profiles/${me.id}`, { headers });
+    assert.strictEqual(ownAvatar.json.member.avatarUrl, 'https://cdn.discordapp.com/avatars/500250000/abcdef.png');
 
     for (const id of [other.id, 'ffffffffffffffff', 'discord:500260000', 'nope']) {
       const hidden = await request(`/services/members/profiles/${encodeURIComponent(id)}`, { headers });

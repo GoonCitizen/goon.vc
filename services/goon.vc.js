@@ -50,6 +50,9 @@ const { assertStoreOpen } = require('../functions/startStore');
 const { resolveDiscordClientSecret } = require('../functions/resolveDiscordToken');
 const createDiscordDirectory = require('../functions/discordDirectory');
 
+// The developer briefing (assets/resources/developers.html).
+const DEVELOPERS_PATH = '/resources/developers';
+
 const DEFAULT_HUB_ORIGIN = 'https://hub.fabric.pub';
 const DEFAULT_HUB_SEEDS = ['https://hub.goon.vc'];
 const DEFAULT_HTTP_PORT = 8080;
@@ -153,7 +156,11 @@ class GoonVC {
         '/tools': '/resources',
         '/tools/': '/resources',
         '/tools/breakdown-planner': '/resources/breakdown-tool',
-        '/tools/breakdown-planner/': '/resources/breakdown-tool'
+        '/tools/breakdown-planner/': '/resources/breakdown-tool',
+        '/developers': '/resources/developers',
+        '/developers/': '/resources/developers',
+        '/developers.html': '/resources/developers',
+        '/resources/developers.html': '/resources/developers'
       },
       spaFallback: true
     }, settings);
@@ -299,6 +306,30 @@ class GoonVC {
       const page = pageMeta.findPage(pages, req.path);
       if (page) return serve(page);
       storedPage(req.path).then(serve, () => next());
+    };
+  }
+
+  /**
+   * The developer briefing is a page of its own (not the SPA shell), served
+   * at `/resources/developers` from `assets/resources/developers.html`.
+   * @param {string} assets Static root.
+   * @returns {Function}
+   */
+  _developersPageMiddleware (assets) {
+    const file = path.join(assets, 'resources', 'developers.html');
+    return (req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+      if (String(req.path || '').replace(/\/+$/, '').toLowerCase() !== DEVELOPERS_PATH) return next();
+      fs.readFile(file, 'utf8', (error, html) => {
+        if (error) return next();
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        // No scripts on this page: styles and fonts from this origin only.
+        res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+        if (req.method === 'HEAD') return res.end();
+        res.end(html);
+      });
     };
   }
 
@@ -669,7 +700,11 @@ class GoonVC {
       path: clipSettings.path || './stores/clips',
       discord,
       basePath: spa._site('clipsPath'),
-      identify,
+      // Any signed-in member may save; one without a display name still counts.
+      identify: async (req) => {
+        const current = await this.members.currentMember(req);
+        return current && current.member ? (current.member.displayName || 'A member') : null;
+      },
       operations: this.operations
     }));
     await this.clips.start();
@@ -800,6 +835,12 @@ class GoonVC {
       this.bounties.on('log', (...parts) => this.emit('log', ...parts));
       this.bounties.on('error', (...parts) => this.emit('error', ...parts));
       await this.bounties.start();
+      await this.bounties.relinkMembers().catch((error) => {
+        this.emit('error', 'GOON.VC', `could not relink bounties to merged members: ${error.message}`);
+      });
+      this.members.on('merged', () => this.bounties.relinkMembers().catch((error) => {
+        this.emit('error', 'GOON.VC', `could not relink bounties after a member merge: ${error.message}`);
+      }));
       // Commands may have registered while this.bounties was still unset.
       if (this.commands && this.commands.client) {
         this.commands.register().catch((error) => this.emit('error', 'GOON.VC', `could not register commands after bounties started: ${error.message}`));
@@ -833,6 +874,7 @@ class GoonVC {
         // (functions/sameOriginWrites.js). Hub API paths never forward cookies.
         sameOriginWrites: createSameOriginWrites({ exempt: shouldProxyHubApi }),
         restorePath: this._restorePathMiddleware(),
+        developers: this._developersPageMiddleware(assets),
         pageMeta: this._pageMetaMiddleware(assets),
         hubApi: hubProxy
           ? createHubApiMiddleware(hubs, {

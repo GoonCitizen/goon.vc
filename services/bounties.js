@@ -93,11 +93,45 @@ class Bounties extends EventEmitter {
     return handle;
   }
 
+  /**
+   * Write first, publish after: a failed write leaves the live record as it
+   * was, so the board never shows a change that a restart would lose.
+   * @param {Object} bounty the next record (never the object in the Map)
+   */
   async _save (bounty) {
-    this.bounties.set(bounty.id, bounty);
     await this.store.set(`/bounties/${bounty.id}`, bounty);
-    await this.store.set('/index/bounties', [...this.bounties.keys()]);
+    if (!this.bounties.has(bounty.id)) await this.store.set('/index/bounties', [...this.bounties.keys(), bounty.id]);
+    this.bounties.set(bounty.id, bounty);
     return bounty;
+  }
+
+  /**
+   * Point `poster` and `claimant` at the surviving member after a merge.
+   * The retired id would otherwise lock its owner out of their bounties.
+   * @returns {Promise<number>} bounties changed
+   */
+  async relinkMembers () {
+    const members = this.settings.members;
+    if (!members || typeof members.resolve !== 'function') return 0;
+    const cache = new Map();
+    const current = async (id) => {
+      if (!id) return id;
+      if (!cache.has(id)) cache.set(id, await Promise.resolve(members.resolve(id)).then((m) => (m ? m.id : id), () => id));
+      return cache.get(id);
+    };
+    let changed = 0;
+    for (const bounty of Array.from(this.bounties.values())) {
+      const poster = await current(bounty.poster);
+      const claimant = await current(bounty.claimant);
+      if (poster === bounty.poster && claimant === bounty.claimant) continue;
+      await this._exclusive(async () => {
+        const record = this.bounties.get(bounty.id);
+        await this._save(Object.assign({}, record, { poster, claimant }));
+      });
+      changed++;
+    }
+    if (changed) this.emit('log', 'BOUNTIES', `relinked ${changed} bounties to merged members`);
+    return changed;
   }
 
   async start () {
@@ -206,13 +240,13 @@ class Bounties extends EventEmitter {
       if (current.poster === member.id) throw fail(403, 'You posted this bounty.');
       if (current.target.toLowerCase() === claimantHandle.toLowerCase()) throw fail(403, 'That’s your handle.');
       if (current.status !== 'open') throw fail(409, 'Someone has already claimed this bounty.');
-      current.status = 'claimed';
-      current.claimant = member.id;
-      current.claimantName = member.displayName || claimantHandle;
-      current.claimantHandle = claimantHandle;
-      current.updatedAt = new Date().toISOString();
-      await this._save(current);
-      return current;
+      return this._save(Object.assign({}, current, {
+        status: 'claimed',
+        claimant: member.id,
+        claimantName: member.displayName || claimantHandle,
+        claimantHandle,
+        updatedAt: new Date().toISOString()
+      }));
     });
     return this.view(bounty, member);
   }
@@ -223,13 +257,13 @@ class Bounties extends EventEmitter {
       const current = this._get(id);
       if (current.claimant !== member.id) throw fail(403, 'Only the hunter can drop a claim.');
       if (current.status !== 'claimed') throw fail(409, 'This bounty is not claimed.');
-      current.status = 'open';
-      current.claimant = null;
-      current.claimantName = null;
-      current.claimantHandle = null;
-      current.updatedAt = new Date().toISOString();
-      await this._save(current);
-      return current;
+      return this._save(Object.assign({}, current, {
+        status: 'open',
+        claimant: null,
+        claimantName: null,
+        claimantHandle: null,
+        updatedAt: new Date().toISOString()
+      }));
     });
     return this.view(bounty, member);
   }
@@ -240,10 +274,7 @@ class Bounties extends EventEmitter {
       const current = this._get(id);
       if (current.poster !== member.id) throw fail(403, 'Only the poster can confirm the kill.');
       if (current.status !== 'claimed') throw fail(409, 'Nobody has claimed this bounty.');
-      current.status = 'paid';
-      current.updatedAt = new Date().toISOString();
-      await this._save(current);
-      return current;
+      return this._save(Object.assign({}, current, { status: 'paid', updatedAt: new Date().toISOString() }));
     });
     return this.view(bounty, member);
   }
@@ -254,13 +285,13 @@ class Bounties extends EventEmitter {
       const current = this._get(id);
       if (current.poster !== member.id) throw fail(403, 'Only the poster can turn a claim away.');
       if (current.status !== 'claimed') throw fail(409, 'Nobody has claimed this bounty.');
-      current.status = 'open';
-      current.claimant = null;
-      current.claimantName = null;
-      current.claimantHandle = null;
-      current.updatedAt = new Date().toISOString();
-      await this._save(current);
-      return current;
+      return this._save(Object.assign({}, current, {
+        status: 'open',
+        claimant: null,
+        claimantName: null,
+        claimantHandle: null,
+        updatedAt: new Date().toISOString()
+      }));
     });
     return this.view(bounty, member);
   }
@@ -271,10 +302,7 @@ class Bounties extends EventEmitter {
       const current = this._get(id);
       if (current.poster !== member.id) throw fail(403, 'Only the poster can take a bounty down.');
       if (current.status !== 'open') throw fail(409, 'A claimed bounty has to be confirmed or turned away.');
-      current.status = 'cancelled';
-      current.updatedAt = new Date().toISOString();
-      await this._save(current);
-      return current;
+      return this._save(Object.assign({}, current, { status: 'cancelled', updatedAt: new Date().toISOString() }));
     });
     return this.view(bounty, member);
   }

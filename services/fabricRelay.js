@@ -448,7 +448,8 @@ class FabricRelay {
   }
 
   /**
-   * Public status: relay key, group, seeds, counts — never message content.
+   * Public status: relay key, group, seeds, counts. Never message content
+   * or the Discord guild id.
    * @returns {Object}
    */
   status () {
@@ -465,7 +466,6 @@ class FabricRelay {
       port: this.settings.node === true ? ((this.peer && this.peer.settings && this.peer.settings.port) || this.settings.port || 7777) : null,
       group: this.settings.group || null,
       contract: this.enabled ? this.contract : null,
-      guildId: this.settings.guildId || null,
       peers: [].concat(this.settings.peers || []).map((address) => ({ address, connected: open.includes(hostOf(address)) })),
       channels: this.channelCount,
       pending: this.pending.size,
