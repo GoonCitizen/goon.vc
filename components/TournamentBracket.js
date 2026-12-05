@@ -49,7 +49,8 @@ function defineTournamentBracket (root) {
   const MAX_BEST_OF = 9;
   const NAME_LENGTH = 24;
   const DEFAULT_STORAGE_KEY = 'tournament-bracket';
-  const FONTS_HREF = 'https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap';
+  // Self-hosted (assets/fonts): visitors' addresses never go to a font CDN.
+  const FONTS_HREF = '/fonts/fonts.css';
 
   /* ---------- engine ---------- */
 

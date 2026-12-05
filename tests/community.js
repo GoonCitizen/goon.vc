@@ -78,8 +78,12 @@ class FakeDiscord extends EventEmitter {
       fetch: async (id) => ({
         send: async (payload) => {
           if (this.closed) throw Object.assign(new Error('Cannot send messages to this user'), { code: 50007 });
-          this.dms.push({ id, payload });
-          return { id: `dm-${this.dms.length}` };
+          const record = { id, payload };
+          this.dms.push(record);
+          return {
+            id: `dm-${this.dms.length}`,
+            edit: async (next) => { record.payload = next; return record; }
+          };
         }
       })
     };
@@ -231,6 +235,7 @@ describe('Community service (shared Doorman + DM scripts)', function () {
 
     const press = async (customId, extra = {}) => {
       const before = discord.dms.length;
+      const beforeContent = last().content;
       discord.client.emit('interactionCreate', Object.assign({
         customId,
         user: { id: ADMIN },
@@ -239,7 +244,7 @@ describe('Community service (shared Doorman + DM scripts)', function () {
         editReply: async () => {},
         followUp: async (payload) => { throw new Error(`refused: ${payload.content}`); }
       }, extra));
-      await until(() => discord.dms.length > before);
+      await until(() => discord.dms.length > before || last().content !== beforeContent);
     };
 
     await press(ids()[0]);
@@ -295,6 +300,7 @@ describe('Community service (shared Doorman + DM scripts)', function () {
       ['embassy', false], ['voice', false], ['prospects', false], ['council', false], ['permafleet', false]
     ], 'the checklist the admin saw is recorded with the answers');
     assert.ok(guild.fetched.filter((entry) => entry.user === ADMIN).length >= 2, 'checked at start and again before recording');
+    assert.strictEqual(discord.dms.length, 1, 'setup rewrites one DM instead of sending a message per step');
 
     const report = JSON.stringify(await service.report());
     assert.ok(!report.includes(ADMIN), 'the report carries no user ids');
@@ -729,14 +735,23 @@ describe('Community service (shared Doorman + DM scripts)', function () {
     /** Gives a fake guild a member list (`members.fetch()` with no options). */
     function withMembers (guild, people) {
       const fetchOne = guild.members.fetch;
+      const roster = () => new Map(people.map((person) => [person.id, {
+        id: person.id,
+        displayName: person.name,
+        user: { id: person.id, username: person.name.toLowerCase(), bot: person.bot === true },
+        roles: { cache: new Map((person.roles || []).map((role) => [role, { id: role }])) }
+      }]));
+      guild.memberFetches = 0;
+      guild.members.cache = new Map();
       guild.members.fetch = async (options) => {
         if (options) return fetchOne(options);
-        return new Map(people.map((person) => [person.id, {
-          id: person.id,
-          displayName: person.name,
-          user: { id: person.id, username: person.name.toLowerCase(), bot: person.bot === true },
-          roles: { cache: new Map((person.roles || []).map((role) => [role, { id: role }])) }
-        }]));
+        guild.memberFetches += 1;
+        if (guild.failMemberFetch) {
+          throw Object.assign(new Error('Rate limited'), { status: 429, retryAfter: 5.993 });
+        }
+        const members = roster();
+        guild.members.cache = members;
+        return members;
       };
       return guild;
     }
@@ -819,6 +834,46 @@ describe('Community service (shared Doorman + DM scripts)', function () {
       assert.deepStrictEqual(kersa, { target: `discord/users/${ADMIN}`, name: 'Kersa', source: GUILD, sourceName: 'G00N SQUAD' });
     });
 
+    it('reuses a warm member list so Send does not fetch Discord again', async function () {
+      const { home } = guilds();
+      const service = community({ gateway: false });
+      service.discord = new FakeDiscord(home);
+      const { filter } = doorman('types/campaign');
+      const staff = { owner: { kind: 'staff' } };
+      await service.discordAudience(filter({}), staff);
+      assert.strictEqual(home.memberFetches, 1);
+      await service.discordAudience(filter({}), staff);
+      assert.strictEqual(home.memberFetches, 1, 'Send uses the preview listing');
+    });
+
+    it('uses Discord’s member cache when a refresh is refused', async function () {
+      const { home } = guilds();
+      const service = community({ gateway: false });
+      service.discord = new FakeDiscord(home);
+      const { filter } = doorman('types/campaign');
+      const staff = { owner: { kind: 'staff' } };
+      await service.discordAudience(filter({}), staff);
+      assert.strictEqual(home.memberFetches, 1);
+      home.failMemberFetch = true;
+      service._memberLists.get(GUILD).at = 0;
+      const people = await service.discordAudience(filter({}), staff);
+      assert.ok(people.some((person) => person.name === 'Kersa'));
+      assert.strictEqual(home.memberFetches, 2, 'it tried to refresh');
+    });
+
+    it('returns 429 when Discord refuses a listing and there is no cache', async function () {
+      const { home } = guilds();
+      home.failMemberFetch = true;
+      const service = community({ gateway: false });
+      service.discord = new FakeDiscord(home);
+      const { filter } = doorman('types/campaign');
+      await assert.rejects(service.discordAudience(filter({}), { owner: { kind: 'staff' } }), (error) => {
+        assert.strictEqual(error.status, 429);
+        assert.match(error.message, /Could not list the members of G00N SQUAD/);
+        return true;
+      });
+    });
+
     it('DMs a server campaign with Stop buttons that stick, and serves the API with the token only', async function () {
       const { home } = guilds();
       const operations = new FakeOperations();
@@ -835,7 +890,9 @@ describe('Community service (shared Doorman + DM scripts)', function () {
       const shown = await campaigns.preview(draft.id);
       assert.strictEqual(shown.reach, 2);
       assert.deepStrictEqual(shown.recipients.map((recipient) => recipient.name).sort(), ['Kersa', 'Ratgrot']);
+      assert.strictEqual(home.memberFetches, 1);
       await campaigns.schedule(draft.id, { preview: shown.id, by: 'Kersa' });
+      assert.strictEqual(home.memberFetches, 1, 'Send uses the preview listing');
       while (await campaigns.tick());
       assert.strictEqual(campaigns.campaign(draft.id).status, 'sent');
       assert.deepStrictEqual(discord.dms.map((dm) => dm.id).sort(), [ADMIN, MEMBER].sort());
@@ -1332,7 +1389,8 @@ describe('Community service (shared Doorman + DM scripts)', function () {
         assert.ok(!('preview' in preview), 'the Doorman preview id stays inside');
         assert.deepStrictEqual([preview.recent, preview.earlier, preview.welcomed], [1, 1, 0], 'Fresh joined too recently; Oldtimer before the window');
         assert.strictEqual(preview.message, welcomeContract.message);
-        assert.ok(preview.roles.alliance.includes('[AIM] A.I.M.O.S.'));
+        assert.ok(preview.roles.alliance.includes('Risky Business'));
+        assert.ok(!preview.roles.alliance.includes('[AIM] A.I.M.O.S.'));
         assert.strictEqual(preview.script.id, 'permafleet-apply');
         assert.ok(preview.script.questions.some((question) => /RSI handle/.test(question.say)));
         const again = await welcome.preview();
@@ -1419,6 +1477,148 @@ describe('Community service (shared Doorman + DM scripts)', function () {
         while (await service.campaigns.tick());
         assert.strictEqual(discord.dms.length, 1, 'nothing more goes out');
         assert.strictEqual((await welcome.preview()).reach, 1, 'the cancelled one is due again');
+        await stop();
+      });
+    });
+
+    describe('hangar refresh (services/hangarRefresh.js)', function () {
+      const HangarRefresh = require('../services/hangarRefresh');
+      const hangarContract = require('../functions/hangarRefresh').load();
+      const people = [
+        { id: '730000000000000001', name: 'Nova', importedAt: null, member: false },
+        { id: '730000000000000002', name: 'Old', importedAt: '2026-09-01T00:00:00.000Z', member: true },
+        { id: '730000000000000003', name: 'Stale', importedAt: '2026-10-15T12:00:00.000Z', member: true },
+        { id: '730000000000000004', name: 'Current', importedAt: '2026-11-10T00:00:00.000Z', member: true }
+      ];
+
+      async function started () {
+        const guild = fakeGuild();
+        const member = (person) => ({
+          id: person.id,
+          displayName: person.name,
+          permissions: permissions(),
+          user: { id: person.id, username: person.name.toLowerCase(), bot: false },
+          roles: { cache: new Map() }
+        });
+        guild.members.fetch = async (options) => {
+          if (!options) return new Map(people.map((person) => [person.id, member(person)]));
+          const person = people.find((entry) => entry.id === options.user);
+          if (!person) throw new Error('Unknown Member');
+          return member(person);
+        };
+        const members = {
+          memberFor: async (key) => {
+            const person = people.find((entry) => `discord:${entry.id}` === key);
+            return person && person.member ? { id: `member-${person.id}` } : null;
+          }
+        };
+        const hangar = {
+          status: async (memberId) => {
+            const person = people.find((entry) => `member-${entry.id}` === memberId);
+            return person && person.importedAt ? { importedAt: person.importedAt } : null;
+          }
+        };
+        const operations = new FakeOperations();
+        const service = campaignCommunity(operations);
+        await service.start();
+        const discord = operations.connect(new FakeDiscord(guild));
+        const hangars = new HangarRefresh({
+          path: path.join(dir, 'hangars'),
+          community: service,
+          members,
+          hangar,
+          contract: Object.assign({}, hangarContract, { since: '2026-11-01T00:00:00.000Z' }),
+          now: () => Date.parse('2026-11-21T00:00:00.000Z')
+        });
+        await hangars.start();
+        const name = (dm) => people.find((person) => person.id === dm.id).name;
+        return { service, discord, hangars, name, stop: async () => { await hangars.stop(); await service.stop(); } };
+      }
+
+      it('the preview names who still needs to export, most stale first, and sends nothing', async function () {
+        const { service, discord, hangars, stop } = await started();
+        assert.ok(!('enabled' in hangars.status()), 'there is no switch: nothing goes out by itself');
+        const preview = await hangars.preview();
+        assert.strictEqual(preview.reach, 3);
+        assert.deepStrictEqual(preview.recipients, ['Nova — never', 'Old — synced 2026-09-01', 'Stale — synced 2026-10-15']);
+        assert.deepStrictEqual([preview.waiting, preview.current, preview.asked, preview.optedOut], [0, 1, 0, 0]);
+        assert.ok(!('preview' in preview), 'the Doorman preview id stays inside');
+        assert.strictEqual(preview.message, hangarContract.message);
+        assert.strictEqual(preview.script.id, 'hangar-import');
+        assert.ok(preview.script.questions.some((question) => /Hangar Export/.test(question.say)));
+        const again = await hangars.preview();
+        assert.strictEqual(service.campaigns.list().length, 1, 'previewing again reuses the draft');
+        await assert.rejects(hangars.send({ preview: preview.id }), (error) => error.status === 409 && /\/goon hangars/.test(error.message), 'only the latest preview sends');
+        assert.notStrictEqual(again.id, preview.id);
+        while (await service.campaigns.tick());
+        assert.strictEqual(discord.dms.length, 0);
+        await stop();
+      });
+
+      it('Send reaches the stalest slice, then the next preview is who is still due', async function () {
+        const { service, discord, hangars, name, stop } = await started();
+        service.campaigns.settings.staffMaxAudience = 1;
+        const first = await hangars.preview();
+        assert.deepStrictEqual([first.reach, first.waiting, first.recipients], [1, 2, ['Nova — never']]);
+        const run = await hangars.send({ preview: first.id, by: 'Kersa' });
+        assert.deepStrictEqual([run.status, run.reach], ['sending', 1]);
+        while (await service.campaigns.tick());
+        assert.deepStrictEqual(discord.dms.map(name), ['Nova']);
+        assert.ok(discord.dms[0].payload.content.startsWith(hangarContract.message), discord.dms[0].payload.content);
+        assert.strictEqual(discord.dms[0].payload.components[0].components[0].label, 'Start');
+
+        const second = await hangars.preview();
+        assert.deepStrictEqual([second.reach, second.waiting, second.recipients, second.asked], [1, 1, ['Old — synced 2026-09-01'], 1]);
+        await hangars.send({ preview: second.id });
+        while (await service.campaigns.tick());
+        const third = await hangars.preview();
+        assert.deepStrictEqual([third.reach, third.recipients], [1, ['Stale — synced 2026-10-15']]);
+        await hangars.send({ preview: third.id });
+        while (await service.campaigns.tick());
+        const done = await hangars.send({ preview: (await hangars.preview()).id });
+        assert.deepStrictEqual([done.status, done.reach], ['draft', 0], 'nobody is asked twice');
+        const json = JSON.stringify(hangars.status());
+        assert.strictEqual(hangars.status().asked, 3);
+        assert.ok(!/\d{17,}/.test(json) && !json.includes('Nova') && !json.includes('Kersa'), json);
+        await stop();
+      });
+
+      it('a member who already has the add-on skips the install steps', async function () {
+        const { service, discord, hangars, stop } = await started();
+        await hangars.send({ preview: (await hangars.preview()).id, by: 'Kersa' });
+        while (await service.campaigns.tick());
+        const before = discord.dms.length;
+        const campaign = service.campaigns.list().find((entry) => entry.title === hangarContract.title && entry.status === 'sent');
+        const answer = await service.campaigns.answer(campaign.id, 'start', { user: 'discord/users/730000000000000001' });
+        assert.strictEqual(answer.ok, true, answer.error);
+        await until(() => discord.dms.length > before);
+        const texts = () => discord.dms.slice(before).map((dm) => dm.payload.content || '');
+        assert.ok(texts().some((text) => text.includes('already have Hangar Export')), texts().join('\n'));
+
+        const scripts = service.scripts;
+        const active = () => Object.values(scripts.content.sessions).find((entry) => entry.script === 'hangar-import' && entry.status === 'active');
+        const current = active();
+        assert.strictEqual(current.step, 'ready');
+        const yes = await scripts.answer(current.id, current.step, 'yes', { user: 'discord/users/730000000000000001' });
+        assert.strictEqual(yes.ok, true, yes.error);
+        await until(() => texts().some((text) => text.includes('robertsspaceindustries.com/account/pledges')));
+        const after = texts().join('\n');
+        assert.ok(!after.includes('Which browser'), after);
+        assert.ok(!after.includes('Add Hangar Export to Firefox'), after);
+        await stop();
+      });
+
+      it('Stop cancels a refresh still going out, and those members are due again', async function () {
+        const { service, discord, hangars, stop } = await started();
+        await hangars.send({ preview: (await hangars.preview()).id, by: 'Kersa' });
+        await service.campaigns.tick();
+        const { cancelled } = await hangars.halt({ by: 'Kersa' });
+        assert.strictEqual(cancelled, 2);
+        while (await service.campaigns.tick());
+        assert.strictEqual(discord.dms.length, 1, 'nothing more goes out');
+        const next = await hangars.preview();
+        assert.strictEqual(next.reach, 2, 'the cancelled ones are due again');
+        assert.ok(next.recipients.includes('Old — synced 2026-09-01') && next.recipients.includes('Stale — synced 2026-10-15'), next.recipients.join(', '));
         await stop();
       });
     });

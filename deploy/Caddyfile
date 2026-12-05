@@ -1,8 +1,12 @@
 # Caddy reverse proxy for goon.vc — automatic HTTPS via Let's Encrypt.
 # Install: copy to /etc/caddy/Caddyfile && systemctl reload caddy
 #
-# This host is the public HTML zipper only. Do not front relay.goon.vc here —
-# that hostname is LiveRelay (star-citizen-live/docs/PRODUCTION.md).
+# reverse_proxy upgrades WebSockets (WebRTC signaling on this origin).
+# HTTP stays on loopback. Fabric :7777 is TCP, not this proxy: open 7777/tcp
+# on the firewall for an org hub, and do not publish the Node port.
+# Do not front relay.goon.vc here — that hostname is LiveRelay
+# (star-citizen-live/docs/PRODUCTION.md). nginx:
+# deploy/nginx-relay.example.conf.
 
 goon.vc {
 	encode gzip

@@ -1,0 +1,8 @@
+{
+  "about": "A staff DM asking G00N SQUAD members to re-export their RSI hangar after IAE (`services/hangarRefresh.js`, `/goon hangars`). Nothing goes out on its own: someone with Manage Server runs `/goon hangars`, which previews by name the members who have not been asked this round and whose latest import is missing or older than `since`, most stale first, and Send reaches exactly that preview. A member is asked once per round. The round is `title`: a new title starts a new ask. Leave `since` unset and an import never counts as current, so every member is asked once. Set `since` to the start of this IAE and anyone who already re-exported on or after that moment is left out. Cancelled deliveries do not count as asked. The Start button opens `hangar-import`.",
+  "guildId": "1190527980120850493",
+  "title": "Update your hangar",
+  "since": null,
+  "script": "hangar-import",
+  "message": "**IAE is wrapping up.** Ships you bought or melted are not on the fleet list until you export again.\n\nIn Firefox, open your pledges (https://robertsspaceindustries.com/account/pledges) and press **Export**, then run `/hangar import` with the **.json** file (not the CSV). `/hangar status` shows what we have. Only fleet totals are public.\n\nPress **Start** if you still need the add-on or have not claimed your RSI handle."
+}

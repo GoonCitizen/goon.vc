@@ -10,6 +10,7 @@ const {
   isMailboxSafeOrigin
 } = require('../functions/hubApiProxy');
 const GoonVC = require('../services/goon.vc');
+const { documentPolicy } = require('../functions/contentPolicy');
 
 describe('goon.vc', function () {
   describe('Hub API zipper', function () {
@@ -59,6 +60,8 @@ describe('goon.vc', function () {
       const stub = http.createServer((req, res) => {
         res.setHeader('Content-Type', 'application/json');
         res.setHeader('Set-Cookie', 'goon.member=planted; Path=/');
+        res.setHeader('Content-Security-Policy', 'frame-ancestors *');
+        res.setHeader('X-Frame-Options', 'ALLOWALL');
         res.end(JSON.stringify({ ok: true, echoed: req.url, cookie: req.headers.cookie || null }));
       });
       await new Promise((resolve) => stub.listen(0, '127.0.0.1', resolve));
@@ -83,7 +86,7 @@ describe('goon.vc', function () {
           }, (res) => {
             const chunks = [];
             res.on('data', (c) => chunks.push(c));
-            res.on('end', () => resolve({ status: res.statusCode, setCookie: res.headers['set-cookie'], body: Buffer.concat(chunks).toString('utf8') }));
+            res.on('end', () => resolve({ status: res.statusCode, setCookie: res.headers['set-cookie'], headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
           });
           req.on('error', reject);
           req.end(JSON.stringify({ origin: 'http://127.0.0.1' }));
@@ -92,6 +95,9 @@ describe('goon.vc', function () {
         assert.strictEqual(JSON.parse(body.body).ok, true);
         assert.strictEqual(JSON.parse(body.body).cookie, null, 'the member session never reaches the Hub');
         assert.strictEqual(body.setCookie, undefined, 'a Hub cannot set a goon.vc cookie');
+        assert.strictEqual(body.headers['content-security-policy'], "default-src 'none'; frame-ancestors 'none'; sandbox", 'a Hub cannot set this origin\'s content or framing policy');
+        assert.strictEqual(body.headers['x-frame-options'], undefined);
+        assert.strictEqual(body.headers['x-content-type-options'], 'nosniff');
         const skipped = await new Promise((resolve, reject) => {
           http.get({
             hostname: '127.0.0.1',
@@ -297,12 +303,14 @@ describe('goon.vc HTTP', function () {
       activity: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-activity-test-')), sync: false },
       checkins: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-checkins-test-')) },
       welcome: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-welcome-test-')) },
+      hangars: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-hangars-test-')) },
       hangar: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-hangar-test-')) },
       clips: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-clips-test-')), poll: false },
       fabric: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-fabric-test-')) },
       alliance: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-alliance-test-')) },
       market: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-market-test-')), sync: false, rateUrl: null },
       schedule: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-schedule-test-')), tick: false },
+      bounties: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-bounties-test-')) },
       listen: true
     });
     await site.start();
@@ -312,6 +320,16 @@ describe('goon.vc HTTP', function () {
   after(async function () {
     if (site) await site.stop();
     if (hubServer) await new Promise((resolve) => hubServer.close(resolve));
+  });
+
+  it('keeps every store out of ./stores, so npm test never writes to a live install', function () {
+    const live = path.resolve('stores');
+    const inside = [];
+    for (const [name, service] of Object.entries(site)) {
+      const where = service && service.settings && typeof service.settings.path === 'string' ? service.settings.path : null;
+      if (where && (path.resolve(where) + path.sep).startsWith(live + path.sep)) inside.push(`${name}: ${where}`);
+    }
+    assert.deepStrictEqual(inside, []);
   });
 
   function fetchJson (pathname, opts = {}) {
@@ -475,6 +493,13 @@ describe('goon.vc HTTP', function () {
     assert.ok(!teaser.includes('<form'), 'the squadron application lives on the squadrons page');
     assert.strictEqual(res.body.split('id="operation-permafleet"').length, 2, 'unique id');
     assert.ok(res.body.includes("var movedSquadron = document.getElementById('squadron-' + window.location.hash.slice(1).toLowerCase());"), 'old #squadron links move to their pages');
+    const voiceScript = res.body.slice(res.body.indexOf('var GUILD_IDS ='), res.body.indexOf('Promise.all(GUILD_IDS.map(fetchWidget))'));
+    for (const guildId of ['1190527980120850493', '937681528790609970', '1145511542637482114', '1200935959961817088', '259387737331859466', '1376267243650023434']) {
+      assert.ok(voiceScript.includes(guildId), guildId);
+    }
+    assert.ok(!voiceScript.includes('1439226629867044976'), 'AIMOS is no longer a member Discord');
+    assert.strictEqual(voiceScript.split('1190527980120850493').length - 1, 1, 'INFN and DOUBLEDOGZ share G00N SQUAD');
+    assert.ok(voiceScript.includes('membersInVoiceFromWidgets'), 'alliance widgets merge into one roster');
   });
 
   it('breaks PERMAFLEET squadrons out into their own pages', async function () {
@@ -539,7 +564,7 @@ describe('goon.vc HTTP', function () {
     assert.ok(bravoMain.includes('<dt>Leads to</dt><dd><a href="/operations/PERMAFLEET/squadrons/alpha-squadron">ALPHA SQUADRON, for the top 5%</a></dd>'));
     assert.ok(bravoMain.includes('<a href="/operations/PERMAFLEET/squadrons#squadron-apply">Apply for a squadron &raquo;</a>'));
     assert.ok(bravoMain.includes('Not in PERMAFLEET yet?'));
-    assert.ok(index.body.includes("document.body.classList.toggle('pf-section', isPermafleet || isSchedule || isSquadrons || !!squadronEl || isOnboarding || isVotes || !!voteEl || isFederations || !!federationEl || isOrganizations || !!orgEl);"));
+    assert.ok(index.body.includes("document.body.classList.toggle('pf-section', isPermafleet || isSchedule || isSquadrons || !!squadronEl || isOperate || isOnboarding || isVotes || !!voteEl || isFederations || !!federationEl || isOrganizations || !!orgEl);"));
     const ids = [...index.body.matchAll(/\sid="([^"$]+)"/g)].map((m) => m[1]);
     assert.deepStrictEqual(ids.filter((id, i) => ids.indexOf(id) !== i), [], 'element ids are unique');
   });
@@ -572,6 +597,14 @@ describe('goon.vc HTTP', function () {
     assert.ok(calendar[0].includes('storage-key="goon.events.timeZone"'), 'shares the zone picked on /events');
     assert.ok(!page.includes('<img'), 'no static poster');
     assert.match(res.body, /<script src="\/scripts\/fabric-calendar\.js\?v=[0-9a-f]{12}" defer><\/script>/);
+    assert.deepStrictEqual(site.events.allianceServers(), [
+      '1190527980120850493',
+      '937681528790609970',
+      '1145511542637482114',
+      '1200935959961817088',
+      '259387737331859466',
+      '1376267243650023434'
+    ], 'home, then every member org Discord on the roster');
   });
 
   it('serves the /operations index listing PERMAFLEET', async function () {
@@ -864,22 +897,28 @@ describe('goon.vc HTTP', function () {
 
   it('serves the organizations index and a page per member org in the PERMAFLEET section', async function () {
     const base = '/organizations';
-    const res = await fetchJson(`${base}/AIMOS`, { headers: { Accept: 'text/html' } });
+    const res = await fetchJson(`${base}/IDBC`, { headers: { Accept: 'text/html' } });
     assert.strictEqual(res.status, 200);
     assert.ok(res.body.includes('id="organizations-page"'));
     const siteNav = /<p class="site-nav">([\s\S]*?)<\/p>/.exec(res.body)[1];
     assert.ok(!siteNav.includes('Organizations') && !siteNav.includes('ORGANIZATIONS'), 'not in the site header');
     assert.ok(new RegExp(`id="operation-permafleet"[\\s\\S]*?Weekly ops schedule &raquo;</a> · <a href="${base}">Member organizations &raquo;</a>`).test(res.body), 'linked from PERMAFLEET');
-    for (const symbol of ['G00N', 'INFN', 'TRDE', 'LCRP', 'DOUBLEDOGZ', '4MCONTRACT', 'AIMOS', 'IDBC']) {
+    for (const symbol of ['G00N', 'INFN', 'TRDE', 'LCRP', 'DOUBLEDOGZ', '4MCONTRACT', 'IDBC', 'H0K', 'OBSX']) {
       assert.ok(res.body.includes(`id="org-${symbol}"`), `${symbol} page`);
       assert.ok(res.body.includes(`href="https://robertsspaceindustries.com/orgs/${symbol}"`), `${symbol} RSI link`);
       assert.ok(res.body.includes(`<li><a class="op-member" href="${base}/${symbol}">`), `${symbol} charter tile`);
     }
+    assert.ok(res.body.includes('id="org-MB"'), 'MB page');
+    assert.ok(res.body.includes(`<li><a class="op-member" href="${base}/MB">`), 'MB charter tile');
+    assert.ok(res.body.includes('href="https://robertsspaceindustries.com/orgs/SMUS"'), 'Monkey Business is Space Monkey Universal Services on RSI');
+    assert.ok(res.body.includes('Listed on RSI as <strong>Space Monkey Universal Services</strong>'));
+    assert.ok(!res.body.includes('href="https://robertsspaceindustries.com/orgs/MB"'), 'the PERMAFLEET seat stays MB');
+    assert.ok(!res.body.includes('id="org-AIMOS"'), 'AIMOS is not a member org');
     const charter = res.body.slice(res.body.indexOf('id="permafleet-charter"'), res.body.indexOf('</section>', res.body.indexOf('id="permafleet-charter"')));
     assert.ok(charter.includes('<img class="op-member-logo" src="https://robertsspaceindustries.com/media/9p4uiaylb9ci2r/logo/G00N-Logo.jpg" alt="" width="64" height="64" loading="lazy">'), 'charter tiles carry org logos');
     assert.ok(charter.includes('<span class="op-member-meta">[G00N] · 21 members</span>'));
     assert.ok(charter.includes('data-org-discord="G00N"'), 'charter tiles show Discord link status');
-    assert.strictEqual(charter.split('<span class="op-member-tag" aria-hidden="true">Member</span>').length, 9, 'every tile is badged as a member');
+    assert.strictEqual(charter.split('<span class="op-member-tag" aria-hidden="true">Member</span>').length, 11, 'every tile is badged as a member');
     const tiles = [...charter.matchAll(/<li><a class="([^"]+)" href="([^"]+)">/g)].map((m) => `${m[1]} ${m[2]}`);
     assert.strictEqual(tiles[tiles.length - 1], 'op-member op-member-add /operations/PERMAFLEET/onboarding', 'last tile invites new orgs to onboarding');
     assert.ok(charter.includes('<span class="op-member-name">Your org here</span>'));
@@ -900,22 +939,25 @@ describe('goon.vc HTTP', function () {
     assert.ok(cta.includes('See <a href="/operations/PERMAFLEET/onboarding">how onboarding works</a>'), 'points org leaders at onboarding');
     assert.ok(orgIndex.indexOf('org-roster-cta') < orgIndex.indexOf('</main>'), 'on the index');
     assert.strictEqual(index.body.split('class="org-roster-cta"').length, 2, 'index only, not each org profile');
-    assert.ok(orgIndex.includes('data-org-discord="AIMOS"'), 'org cards show Discord link status');
+    assert.ok(orgIndex.includes('data-org-discord="IDBC"'), 'org cards show Discord link status');
     assert.match(index.body, /<script src="\/scripts\/organizations\.js\?v=[0-9a-f]{12}" defer><\/script>/);
     const status = await fetchJson('/services/organizations');
     assert.strictEqual(status.status, 200);
-    assert.deepStrictEqual(status.json.organizations.map((org) => org.symbol), ['G00N', 'INFN', 'TRDE', 'LCRP', 'DOUBLEDOGZ', '4MCONTRACT', 'AIMOS', 'IDBC']);
+    assert.deepStrictEqual(status.json.organizations.map((org) => org.symbol), ['G00N', 'INFN', 'TRDE', 'LCRP', 'DOUBLEDOGZ', '4MCONTRACT', 'IDBC', 'H0K', 'OBSX', 'MB']);
     assert.ok(status.json.organizations.every((org) => org.discord && typeof org.discord.linked === 'boolean'));
     assert.ok(!/\d{17,}/.test(status.body), 'no Discord ids');
     assert.ok(orgIndex.includes('id="red-army"'), 'RED ARMY teaser on the index');
     assert.ok(orgIndex.includes('Friends of the alliance. Not yet members, but those who enjoy the fight. Blood for the blood god.'));
-    assert.ok(orgIndex.includes('href="/red-army">RED ARMY roster'));
+    assert.ok(orgIndex.includes('href="/operations/red-army">RED ARMY roster'));
     assert.ok(res.body.includes('id="permafleet-red-army"'), 'RED ARMY below PERMAFLEET members');
     assert.notStrictEqual(res.body.indexOf('id="red-army"'), res.body.indexOf('id="permafleet-red-army"'));
   });
 
   it('serves RED ARMY as orgs and Discord servers that added the bot but are not alliance members', async function () {
-    const page = await fetchJson('/red-army', { headers: { Accept: 'text/html' } });
+    const old = await fetchJson('/red-army', { headers: { Accept: 'text/html' } });
+    assert.strictEqual(old.status, 301);
+    assert.strictEqual(old.headers.location, '/operations/red-army');
+    const page = await fetchJson('/operations/red-army', { headers: { Accept: 'text/html' } });
     assert.strictEqual(page.status, 200);
     assert.ok(page.body.includes('<meta property="og:title" content="RED ARMY — GOON SQUAD">'));
     assert.ok(page.body.includes('Friends of the alliance. Not yet members, but those who enjoy the fight. Blood for the blood god.'));
@@ -926,11 +968,10 @@ describe('goon.vc HTTP', function () {
     assert.match(page.body, /<script src="\/scripts\/red-army\.js\?v=[0-9a-f]{12}" defer><\/script>/);
     const status = await fetchJson('/services/red-army');
     assert.strictEqual(status.status, 200);
-    assert.deepStrictEqual(status.json.organizations.map((org) => org.symbol), ['RR', 'SHELLBACKS', 'MB', 'BKEX', 'RINTAK', 'SCHOMIES']);
+    assert.deepStrictEqual(status.json.organizations.map((org) => org.symbol), ['RR', 'SHELLBACKS', 'RINTAK', 'SCHOMIES']);
     assert.strictEqual(status.json.organizations[0].name, "Robert's Rejects");
     assert.deepStrictEqual(status.json.organizations[0].officers, [{ name: 'mr_meaner' }]);
     assert.deepStrictEqual(status.json.organizations[1].officers, [{ name: 'Brock_85' }]);
-    assert.strictEqual(status.json.organizations[2].name, 'Monkey Business');
     assert.ok(!status.json.organizations.some((org) => /diabolica/i.test(org.name)));
     assert.ok(status.json.servers.some((row) => row.name === 'DIA'));
     assert.ok(status.json.organizations.every((org) => org.discord && typeof org.discord.linked === 'boolean'));
@@ -956,7 +997,34 @@ describe('goon.vc HTTP', function () {
       'Join https://discord.gg/permafleet'
     ]);
     assert.ok(!res.body.includes('class="op-nav"') && !res.body.includes('class="schedule-nav"'), 'replaces the per-page crumbs');
-    assert.ok(res.body.includes("document.body.classList.toggle('pf-section', isPermafleet || isSchedule || isSquadrons || !!squadronEl || isOnboarding || isVotes || !!voteEl || isFederations || !!federationEl || isOrganizations || !!orgEl);"));
+    assert.ok(res.body.includes("document.body.classList.toggle('pf-section', isPermafleet || isSchedule || isSquadrons || !!squadronEl || isOperate || isOnboarding || isVotes || !!voteEl || isFederations || !!federationEl || isOrganizations || !!orgEl);"));
+    const teaserStart = res.body.indexOf('id="how-we-operate"');
+    assert.ok(teaserStart > 0, 'megaparty teaser on the operation page');
+    const teaser = res.body.slice(teaserStart, res.body.indexOf('</section>', teaserStart));
+    assert.ok(teaser.includes('The megaparty'));
+    assert.ok(teaser.includes('href="/operations/PERMAFLEET/how-we-operate">How we operate &raquo;</a>'));
+    assert.ok(!header.includes('How we operate'), 'not in the PERMAFLEET menu');
+  });
+
+  it('serves the PERMAFLEET how-we-operate page for pilots', async function () {
+    const res = await fetchJson('/operations/PERMAFLEET/how-we-operate', { headers: { Accept: 'text/html' } });
+    assert.strictEqual(res.status, 200);
+    assert.ok(res.body.includes('<meta property="og:title" content="How we operate — PERMAFLEET — GOON SQUAD">'));
+    assert.ok(res.body.includes('<meta property="og:url" content="https://goon.vc/operations/PERMAFLEET/how-we-operate">'));
+    const start = res.body.indexOf('<main id="operate-page"');
+    assert.ok(start > 0, 'operate page');
+    const page = res.body.slice(start, res.body.indexOf('</main>', start));
+    assert.ok(page.includes('megaparty'));
+    assert.ok(page.includes('24/7'));
+    assert.ok(page.includes('public PERMAFLEET voice channel on any member org'));
+    assert.ok(page.includes('#beacon'));
+    assert.ok(page.includes('<code>[PERMAFLEET]</code>'));
+    assert.ok(page.includes('href="/operations/PERMAFLEET/schedule">Weekly ops schedule'));
+    assert.ok(page.includes('href="/operations/PERMAFLEET/onboarding">Bring your org into the Protectorate'));
+    assert.ok(page.includes('href="https://discord.com/channels/1190527980120850493/1205022843402977310"'), '#embassy');
+    assert.ok(!page.includes('AIMOS'));
+    assert.ok(!/\d{17,}/.test(page.replace(/https:\/\/discord\.com\/[^"]+/g, '')), 'no Discord ids outside Discord links');
+    assert.ok(res.body.includes('var isOperate = path.toLowerCase() === "/operations/permafleet/how-we-operate";'));
   });
 
   it('serves the PERMAFLEET onboarding page for new member organizations', async function () {
@@ -968,7 +1036,7 @@ describe('goon.vc HTTP', function () {
     assert.ok(start > 0, 'onboarding page');
     const page = res.body.slice(start, res.body.indexOf('</main>', start));
     const steps = [...page.matchAll(/<li>\s*<h3>([^<]+)<\/h3>/g)].map((m) => m[1]);
-    assert.deepStrictEqual(steps, ['Open an embassy', 'Tag your pilots', 'Name your officers', 'Set up your Discord']);
+    assert.deepStrictEqual(steps, ['Open an embassy', 'No org yet?', 'Name your officers', 'Set up your Discord']);
     const expectations = page.slice(page.indexOf('id="onboarding-expectations"'), page.indexOf('id="onboarding-benefits"'));
     assert.deepStrictEqual([...expectations.matchAll(/<dt>([^<]+)<\/dt>/g)].map((m) => m[1]), [
       'An #embassy channel',
@@ -977,13 +1045,17 @@ describe('goon.vc HTTP', function () {
     ], 'every member org keeps an #embassy, a public PERMAFLEET voice channel, and Prospect ranks');
     assert.ok(expectations.includes('<a href="/operations/PERMAFLEET/squadrons">How the ranks work &raquo;</a>'));
     assert.ok(page.includes('href="https://discord.com/channels/1190527980120850493/1205022843402977310"'), '#embassy');
-    assert.ok(page.includes('href="https://robertsspaceindustries.com/orgs/PERMAFLEET"'), 'tag up on RSI');
+    assert.ok(page.includes('Members of a PERMAFLEET member organization do not join the PERMAFLEET org.'));
+    assert.ok(page.includes('Apply to one of our member orgs to receive permissions.'));
+    assert.ok(page.includes('href="/organizations">Member organizations'), 'no org yet points at the member orgs');
+    assert.ok(!page.includes('href="https://robertsspaceindustries.com/orgs/PERMAFLEET"'), 'member-org pilots are not sent to join PERMAFLEET');
     assert.ok(page.includes('href="/services/discord/invite"'), 'add the bot');
     assert.ok(page.includes('href="/operations/PERMAFLEET/squadrons"'));
-    for (const symbol of ['G00N', 'INFN', 'TRDE', 'LCRP', 'DOUBLEDOGZ', '4MCONTRACT', 'AIMOS', 'IDBC']) {
+    for (const symbol of ['G00N', 'INFN', 'TRDE', 'LCRP', 'DOUBLEDOGZ', '4MCONTRACT', 'IDBC', 'H0K', 'OBSX', 'MB']) {
       assert.ok(page.includes(`<li><a href="/organizations/${symbol}">[${symbol}] `), `${symbol} listed`);
       assert.ok(page.includes(`data-org-discord="${symbol}"`), `${symbol} Discord status`);
     }
+    assert.ok(!page.includes('/organizations/AIMOS'), 'AIMOS is not listed');
     assert.ok(!/\d{17,}/.test(page.replace(/https:\/\/discord\.com\/[^"]+/g, '')), 'no Discord ids outside Discord links');
     assert.ok(res.body.includes('var isOnboarding = path.toLowerCase() === "/operations/permafleet/onboarding";'));
   });
@@ -1002,8 +1074,8 @@ describe('goon.vc HTTP', function () {
     assert.strictEqual(overview.status, 200);
     assert.strictEqual(overview.json.status, 'ready');
     assert.strictEqual(overview.json.name, 'PERMAFLEET');
-    assert.deepStrictEqual(overview.json.federation.organizations.map((org) => org.symbol), ['G00N', 'INFN', 'TRDE', 'LCRP', 'DOUBLEDOGZ', '4MCONTRACT', 'AIMOS', 'IDBC']);
-    assert.strictEqual(overview.json.federation.threshold, 5, 'majority of eight orgs');
+    assert.deepStrictEqual(overview.json.federation.organizations.map((org) => org.symbol), ['G00N', 'INFN', 'TRDE', 'LCRP', 'DOUBLEDOGZ', '4MCONTRACT', 'IDBC', 'H0K', 'OBSX', 'MB']);
+    assert.strictEqual(overview.json.federation.threshold, 6, 'majority of ten orgs');
     assert.strictEqual(overview.json.federation.id.length, 64);
     assert.deepStrictEqual(overview.json.you, { signedIn: false, officers: [] });
     assert.ok(!overview.body.includes('discord:'), 'no account keys');
@@ -1056,12 +1128,71 @@ describe('goon.vc HTTP', function () {
     const page = await fetchJson(alliance.path, { headers: { Accept: 'text/html' } });
     assert.strictEqual(page.status, 200);
     assert.ok(page.body.includes('<meta property="og:title" content="PERMAFLEET federation — GOON SQUAD">'));
-    assert.ok(page.body.includes('5 of 8 member orgs decide'));
+    assert.ok(page.body.includes('id="federation-view"><p class="pf-intro">Loading…</p>'), 'the visible count is filled in by the client');
+    const scriptSrc = res.body.match(/<script src="(\/scripts\/federations\.js\?v=[0-9a-f]{12})" defer><\/script>/);
+    assert.ok(scriptSrc);
+    const source = await fetchJson(scriptSrc[1]);
+    assert.strictEqual(source.status, 200);
+    assert.ok(source.body.includes('${fed.threshold} of ${fed.members}'));
+    assert.ok(source.body.includes('member orgs'));
     const detail = await fetchJson(`/services/alliance/federations/${alliance.shortId}`);
     assert.strictEqual(detail.status, 200);
+    assert.strictEqual(detail.json.kind, 'alliance');
+    assert.strictEqual(detail.json.threshold, alliance.threshold);
+    assert.strictEqual(detail.json.members, alliance.members);
+    assert.ok(detail.json.members >= detail.json.threshold);
     assert.deepStrictEqual(detail.json.organizations.map((org) => org.symbol), overview.json.federation.organizations.map((org) => org.symbol));
     assert.ok(!detail.body.includes('discord:'), 'no account keys');
     assert.strictEqual((await fetchJson('/services/alliance/federations/000000000000')).status, 404);
+  });
+
+  it('lists the breakdown planner on /resources and serves it at /resources/breakdown-tool', async function () {
+    const page = await fetchJson('/resources', { headers: { Accept: 'text/html' } });
+    const start = page.body.indexOf('id="resources-page"');
+    const resources = page.body.slice(start, page.body.indexOf('</main>', start));
+    assert.ok(resources.includes('href="/resources/breakdown-tool">Breakdown planner</a>'));
+    assert.ok(resources.includes('href="/resources/pdc-dashboard">PDC Dashboard</a>'));
+    assert.ok(resources.includes('href="/resources/navigator">Navigator</a>'));
+    const tool = await fetchJson('/resources/breakdown-tool', { headers: { Accept: 'text/html' } });
+    assert.strictEqual(tool.status, 200);
+    assert.ok(tool.body.includes('id="site-header"'));
+    assert.ok(tool.body.includes('id="tool-breakdown-tool"'));
+    assert.ok(tool.body.includes('<h1>Breakdown planner</h1>'));
+    assert.ok(tool.body.includes('href="/resources">&larr; Resources</a>'));
+    assert.ok(tool.body.includes('data-script="/tool-scripts/breakdown-planner.js"'));
+    const script = await fetchJson('/tool-scripts/breakdown-planner.js');
+    assert.strictEqual(script.status, 200);
+    assert.ok(script.body.includes('function drawPlan'));
+    assert.ok(!tool.body.includes('class="voice"'));
+    assert.ok(!script.body.includes('function load()'));
+    const moved = await fetchJson('/resources/breakdown-planner.html', { headers: { Accept: 'text/html' } });
+    assert.strictEqual(moved.status, 302);
+    assert.strictEqual(moved.headers.location, '/resources/breakdown-tool');
+    const oldIndex = await fetchJson('/tools', { headers: { Accept: 'text/html' } });
+    assert.strictEqual(oldIndex.status, 302);
+    assert.strictEqual(oldIndex.headers.location, '/resources');
+    const oldTool = await fetchJson('/tools/breakdown-planner', { headers: { Accept: 'text/html' } });
+    assert.strictEqual(oldTool.status, 302);
+    assert.strictEqual(oldTool.headers.location, '/resources/breakdown-tool');
+    const pdc = await fetchJson('/resources/pdc-dashboard', { headers: { Accept: 'text/html' } });
+    assert.strictEqual(pdc.status, 200);
+    assert.ok(pdc.body.includes('id="tool-pdc-dashboard"'));
+    assert.ok(pdc.body.includes('<h1>PDC Loadout Lab</h1>'));
+    assert.ok(pdc.body.includes('data-script="/tool-scripts/pdc-dashboard.js"'));
+    const pdcScript = await fetchJson('/tool-scripts/pdc-dashboard.js');
+    assert.strictEqual(pdcScript.status, 200);
+    assert.ok(pdcScript.body.includes('pdc-loadout-v1'));
+    const nav = await fetchJson('/resources/navigator', { headers: { Accept: 'text/html' } });
+    assert.strictEqual(nav.status, 200);
+    assert.ok(nav.body.includes('id="tool-navigator"'));
+    assert.ok(nav.body.includes('<h1>Navigator</h1>'));
+    assert.ok(nav.body.includes('data-script="/tool-scripts/navigator.js"'));
+    const navScript = await fetchJson('/tool-scripts/navigator.js');
+    assert.strictEqual(navScript.status, 200);
+    assert.ok(navScript.body.includes('function createNavigator'));
+    const navData = await fetchJson('/tool-scripts/navigator.json');
+    assert.strictEqual(navData.status, 200);
+    assert.ok(navData.body.includes('"Hurston"'));
   });
 
   it('serves /resources with a dedicated GoonCitizen page', async function () {
@@ -1119,7 +1250,7 @@ describe('goon.vc HTTP', function () {
     assert.ok(!res.body.includes('"111"'), 'no Discord ids');
   });
 
-  it('serves the clip library, timeline, and projects without sign-in', async function () {
+  it('serves the clip library, timeline, and projects to everyone, and saves only for members', async function () {
     const page = await fetchJson('/clips', { headers: { Accept: 'text/html' } });
     assert.strictEqual(page.status, 200);
     assert.ok(page.body.includes('<title>CLIPS — GOON SQUAD</title>'));
@@ -1146,9 +1277,32 @@ describe('goon.vc HTTP', function () {
       const res = await fetchJson(pathname);
       assert.strictEqual(res.status, 200, pathname);
     }
+    const library = await fetchJson('/services/clips');
+    assert.deepStrictEqual(library.json.viewer, { signedIn: false, name: null });
     const create = await fetchJson('/services/clips/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Open cut' }) });
-    assert.strictEqual(create.status, 201, create.body);
-    assert.strictEqual(create.json.createdBy, null);
+    assert.strictEqual(create.status, 401, create.body);
+    assert.match(create.json.error, /Sign in/);
+    assert.deepStrictEqual((await fetchJson('/services/clips/projects')).json.projects, [], 'nothing was saved');
+  });
+
+  it('serves the developer briefing under /resources, and sends the old addresses there', async function () {
+    const page = await fetchJson('/resources/developers', { headers: { Accept: 'text/html' } });
+    assert.strictEqual(page.status, 200);
+    assert.ok(page.body.includes('Building on Fabric'), 'the briefing, not the site shell');
+    assert.ok(!page.body.includes('id="clips-page"'));
+    assert.match(page.headers['content-security-policy'], /default-src 'none'/);
+    for (const old of ['/developers', '/developers.html', '/resources/developers.html']) {
+      const res = await new Promise((resolve, reject) => {
+        http.get({ hostname: '127.0.0.1', port: sitePort, path: old, headers: { Accept: 'text/html' } }, (incoming) => {
+          incoming.resume();
+          resolve({ status: incoming.statusCode, location: incoming.headers.location });
+        }).on('error', reject);
+      });
+      assert.strictEqual(res.status, 302, old);
+      assert.strictEqual(res.location, '/resources/developers', old);
+    }
+    const resources = await fetchJson('/resources', { headers: { Accept: 'text/html' } });
+    assert.ok(resources.body.includes('<a href="/resources/developers">Developers</a>'), 'resources card');
   });
 
   it('redirects /permafleet to the PERMAFLEET operation page', async function () {
@@ -1165,6 +1319,49 @@ describe('goon.vc HTTP', function () {
     });
     assert.strictEqual(res.status, 302);
     assert.strictEqual(res.location, '/operations/PERMAFLEET');
+  });
+
+  it('refuses a cookie-bearing write from a sibling host, and allows it from this origin', async function () {
+    const post = (origin) => new Promise((resolve, reject) => {
+      const req = http.request({
+        hostname: '127.0.0.1',
+        port: sitePort,
+        path: '/services/bounties',
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: 'goon.member=whatever', Origin: origin }
+      }, (incoming) => {
+        const chunks = [];
+        incoming.on('data', (c) => chunks.push(c));
+        incoming.on('end', () => resolve({ status: incoming.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
+      });
+      req.on('error', reject);
+      req.end('target=someone&reward=1000');
+    });
+    const sibling = await post('https://relay.goon.vc');
+    assert.strictEqual(sibling.status, 403);
+    assert.strictEqual(JSON.parse(sibling.body).error, 'Cross-origin request refused');
+    const own = await post(`http://127.0.0.1:${sitePort}`);
+    assert.notStrictEqual(own.status, 403, 'a page on this origin reaches the service');
+  });
+
+  it('sends nosniff and no X-Powered-By on pages, static files, and JSON', async function () {
+    const head = (path, accept) => new Promise((resolve, reject) => {
+      http.get({ hostname: '127.0.0.1', port: sitePort, path, headers: { Accept: accept } }, (incoming) => {
+        const chunks = [];
+        incoming.on('data', (c) => chunks.push(c));
+        incoming.on('end', () => resolve({ status: incoming.statusCode, headers: incoming.headers, body: Buffer.concat(chunks).toString('utf8') }));
+      }).on('error', reject);
+    });
+    for (const [path, accept] of [['/', 'text/html'], ['/fonts/fonts.css', 'text/css'], ['/fonts/rajdhani-latin-400-normal.woff2', '*/*'], ['/services/members', 'application/json'], ['/no-such-page', 'text/html']]) {
+      const res = await head(path, accept);
+      assert.strictEqual(res.headers['x-content-type-options'], 'nosniff', `${path} is never sniffed`);
+      assert.strictEqual(res.headers['x-powered-by'], undefined, `${path} does not name the stack`);
+    }
+    const css = await head('/fonts/fonts.css', 'text/css');
+    assert.strictEqual(css.status, 200);
+    assert.ok(/^text\/css/.test(css.headers['content-type']), 'nosniff needs the stylesheet labeled as one');
+    const stale = await head('/index.original.html', 'text/html');
+    assert.ok(!/fonts\.(googleapis|gstatic)\.com/.test(stale.body), 'the old home page copy, which called Google Fonts, is gone');
   });
 
   it('serves the login page at /sessions with Discord and Passport, and no one may frame it', async function () {
@@ -1185,7 +1382,8 @@ describe('goon.vc HTTP', function () {
       }).on('error', reject);
     });
     assert.strictEqual(res.status, 200);
-    assert.strictEqual(res.headers['content-security-policy'], "frame-ancestors 'none'");
+    assert.strictEqual(res.headers['content-security-policy'], documentPolicy(res.body));
+    assert.ok(/frame-ancestors 'none'/.test(res.headers['content-security-policy']));
     assert.ok(res.body.includes('id="login-page"'));
     assert.ok(res.body.includes('id="login-discord"'));
     assert.ok(res.body.includes('id="login-passport"'));
@@ -1199,11 +1397,44 @@ describe('goon.vc HTTP', function () {
     assert.ok(!res.body.includes('member-login'));
 
     const home = await fetchJson('/', { headers: { Accept: 'text/html' } });
-    assert.ok(!home.headers['content-security-policy'], 'only the login page carries frame-ancestors');
+    const homePolicy = home.headers['content-security-policy'];
+    assert.ok(/(^|; )frame-ancestors 'none'(;|$)/.test(homePolicy), 'no page of the site may be framed');
+    assert.ok(/(^|; )object-src 'none'(;|$)/.test(homePolicy));
+    assert.ok(/(^|; )base-uri 'none'(;|$)/.test(homePolicy));
+    assert.ok(!/unsafe-inline|unsafe-eval/.test(homePolicy), 'no inline script runs unless hashed');
+    const scriptSources = homePolicy.split('; ').find((d) => d.startsWith('script-src ')).split(' ').slice(1);
+    const inline = [...home.body.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].filter((m) => !/\bsrc=/.test(m[1] || ''));
+    assert.ok(inline.length > 0);
+    for (const m of inline) {
+      const hash = `'sha256-${require('crypto').createHash('sha256').update(m[2], 'utf8').digest('base64')}'`;
+      assert.ok(scriptSources.includes(hash), 'every inline script the page serves is allowed by its hash');
+    }
+    assert.ok(/(^|; )form-action 'self' https:\/\/docs\.google\.com(;|$)/.test(homePolicy), 'the squadron application may post to its Google Form');
+
+    const adminPage = await fetchJson('/admin', { headers: { Accept: 'text/html' } });
+    assert.strictEqual(adminPage.status, 200);
+    assert.strictEqual(adminPage.headers['content-security-policy'], homePolicy);
+    assert.ok(adminPage.body.includes('id="admin-page"'));
+    assert.ok(adminPage.body.includes('Organization setup'));
+    assert.ok(adminPage.body.includes('<title>Admin — GOON SQUAD</title>'));
+    assert.match(adminPage.body, /<script src="\/scripts\/admin\.js\?v=[0-9a-f]{12}" defer><\/script>/);
+    const adminApi = await fetchJson('/services/admin');
+    assert.strictEqual(adminApi.status, 401);
+    assert.strictEqual(adminApi.json.error, 'Not signed in');
+
+    const campaignsPage = await fetchJson('/campaigns', { headers: { Accept: 'text/html' } });
+    assert.strictEqual(campaignsPage.status, 200);
+    assert.strictEqual(campaignsPage.headers['content-security-policy'], homePolicy);
+    assert.ok(campaignsPage.body.includes('id="campaigns-page"'));
+    assert.ok(campaignsPage.body.includes('<title>Campaigns — GOON SQUAD</title>'));
+    assert.match(campaignsPage.body, /<script src="\/scripts\/campaigns\.js\?v=[0-9a-f]{12}" defer><\/script>/);
+    const campaignsApi = await fetchJson('/services/campaigns');
+    assert.strictEqual(campaignsApi.status, 401);
+    assert.strictEqual(campaignsApi.json.error, 'Not signed in');
   });
 
   it('issues Passport challenges for the site origin without a Hub', async function () {
-    const { readChallenge } = require('@fabric/core/functions/passport');
+    const { readChallenge } = require('@fabric/core/types/passport');
     const res = await fetchJson('/services/members/passport/challenges', { method: 'POST', headers: { Accept: 'application/json' } });
     assert.strictEqual(res.status, 200, JSON.stringify(res.json));
     const read = readChallenge(res.json.challenge);
@@ -1443,12 +1674,14 @@ describe('goon.vc page paths', function () {
       activity: { path: path.join(root, 'activity'), sync: false },
       checkins: { path: path.join(root, 'checkins') },
       welcome: { path: path.join(root, 'welcome') },
+      hangars: { path: path.join(root, 'hangars') },
       hangar: { path: path.join(root, 'hangar') },
       clips: { path: path.join(root, 'clips'), poll: false },
       fabric: { path: path.join(root, 'fabric') },
       alliance: { path: path.join(root, 'alliance') },
       market: { path: path.join(root, 'market'), sync: false, rateUrl: null },
       schedule: { path: path.join(root, 'schedule'), tick: false },
+      bounties: { path: path.join(root, 'bounties') },
       listen: true
     });
     await site.start();
@@ -1470,7 +1703,7 @@ describe('goon.vc page paths', function () {
   }
 
   it('serves a page even when assets has a directory of the same name', async function () {
-    for (const pathname of ['/drills', '/drills/melee-rotation', '/tournaments', '/leagues', '/clips', '/resources/1v1-leaderboard']) {
+    for (const pathname of ['/drills', '/drills/melee-rotation', '/resources/breakdown-tool', '/resources/pdc-dashboard', '/resources/navigator', '/tournaments', '/leagues', '/clips', '/resources/1v1-leaderboard']) {
       assert.deepStrictEqual(await get(pathname), { status: 200, location: undefined }, pathname);
     }
   });
@@ -1482,6 +1715,7 @@ describe('goon.vc page paths', function () {
     assert.deepStrictEqual(await get('/tournaments/saturday-1v1/2026-10-17/'), { status: 301, location: '/tournaments/saturday-1v1/2026-10-17' });
     assert.deepStrictEqual(await get('/operations/PERMAFLEET/squadrons/'), { status: 301, location: '/operations/PERMAFLEET/squadrons' });
     assert.deepStrictEqual(await get('/operations/PERMAFLEET/onboarding/'), { status: 301, location: '/operations/PERMAFLEET/onboarding' });
+    assert.deepStrictEqual(await get('/operations/PERMAFLEET/how-we-operate/'), { status: 301, location: '/operations/PERMAFLEET/how-we-operate' });
     assert.deepStrictEqual(await get('/leagues/'), { status: 301, location: '/leagues' });
     assert.deepStrictEqual(await get('/leagues/gladius-ladder/?season=2'), { status: 301, location: '/leagues/gladius-ladder?season=2' });
     assert.deepStrictEqual(await get('/clips/'), { status: 301, location: '/clips' });

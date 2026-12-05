@@ -14,6 +14,7 @@ const Market = require('../services/market');
 const Members = require('../services/members');
 const Presence = require('../services/presence');
 const elo = require('../functions/elo');
+const { AURA_AGENT_ID } = require('../functions/sensemakerAgent');
 const GUILD = '1190527980120850493';
 const VOICE = '1236721094153732276';
 const KERSA = { id: '111111111111111111', username: 'kersa', globalName: 'Kersa' };
@@ -185,9 +186,10 @@ describe('Discord application commands', function () {
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepStrictEqual(discord.created.map((command) => command.name), ['1v1', 'vote', 'help']);
     assert.strictEqual(discord.client.listenerCount('interactionCreate'), 1);
+    const inBotDms = new Set(['rsi', 'hangar', 'idlerpg', '1v1', 'vote', 'bounty', 'agent']);
     for (const definition of Commands.DEFINITIONS) {
-      if (definition.name === 'rsi' || definition.name === 'hangar') assert.deepStrictEqual(definition.contexts, [0, 1], `/${definition.name} also runs in the bot’s DMs`);
-      else if (definition.name === 'market' || definition.name === 'help') assert.deepStrictEqual(definition.contexts, [0, 1, 2], `/${definition.name} runs anywhere`);
+      if (definition.name === 'market' || definition.name === 'help') assert.deepStrictEqual(definition.contexts, [0, 1, 2], `/${definition.name} runs anywhere`);
+      else if (inBotDms.has(definition.name)) assert.deepStrictEqual(definition.contexts, [0, 1], `/${definition.name} also runs in the bot’s DMs`);
       else assert.deepStrictEqual(definition.contexts, [0], `/${definition.name} is for servers only`);
       assert.ok(definition.description.length <= 100);
     }
@@ -229,12 +231,12 @@ describe('Discord application commands', function () {
     assert.ok(lines.includes('**/goon** setup · council · embassy · permafleet · voice · roles (server managers) — Connect this server to goon.vc.'), all);
     assert.ok(lines.some((line) => line.startsWith('**/1v1** — Report a 1v1 duel')), all);
     assert.ok(!/\/market|\/hangar|\*\*\/help/.test(all), 'nothing that isn’t running, and not itself');
-    assert.ok(lines[lines.length - 1].includes('<https://goon.vc/>'));
+    assert.ok(lines[lines.length - 1].includes('<https://goon.vc/services/discord>'));
 
     const duel = await ask({ command: '1v1' });
     assert.ok(duel.includes('`/1v1 winner loser score [league] [note]`'), duel);
     assert.ok(duel.includes('<https://goon.vc/leagues/open-league>'), duel);
-    assert.ok(duel.endsWith('In servers with the goon.vc bot.'), duel);
+    assert.ok(duel.endsWith('In servers with the goon.vc bot, or in its DMs.'), duel);
     const goon = await ask({ command: '/goon' });
     assert.ok(goon.includes('`/goon setup` — Walk through connecting this server to goon.vc, in your DMs.'), goon);
     assert.ok(goon.endsWith('Needs Manage Server.'), goon);
@@ -242,6 +244,33 @@ describe('Discord application commands', function () {
     assert.ok(vote.includes('<https://goon.vc/operations/PERMAFLEET/votes>') && !/key/i.test(vote), vote);
     assert.strictEqual(await ask({ command: 'market' }), '`/market` isn’t running right now. Run `/help` for the commands that are.');
     assert.strictEqual(await members.getMember(`discord:${KERSA.id}`), null, 'asking for help makes no profile');
+
+    const guide = commands.guide();
+    const duelGuide = guide.find((command) => command.name === '1v1');
+    assert.strictEqual(duelGuide.usage, '/1v1 winner loser score [league] [note]');
+    assert.ok(duelGuide.options.find((option) => option.name === 'winner' && option.required && option.description));
+    assert.ok(duelGuide.options.find((option) => option.name === 'score').choices.length > 1);
+    assert.ok(duelGuide.about.includes('https://goon.vc/leagues/open-league'));
+    const goonGuide = guide.find((command) => command.name === 'goon');
+    assert.strictEqual(goonGuide.permission, 'Manage Server');
+    assert.strictEqual(goonGuide.where, 'In servers with the goon.vc bot.');
+    assert.ok(goonGuide.subcommands.find((option) => option.name === 'setup' && option.usage === '/goon setup'));
+    assert.ok(!guide.some((command) => command.name === 'help'));
+
+    const body = await new Promise((resolve) => {
+      const res = {
+        statusCode: 200,
+        setHeader () {},
+        end (payload) { resolve({ status: this.statusCode, json: JSON.parse(payload) }); }
+      };
+      commands.middleware()({ method: 'GET', path: '/services/discord' }, res, () => resolve({ status: 'next' }));
+    });
+    assert.strictEqual(body.status, 200);
+    assert.ok(body.json.commands.some((command) => command.name === 'vote'));
+    const skipped = await new Promise((resolve) => {
+      commands.middleware()({ method: 'GET', path: '/services/discord/invite' }, { setHeader () {}, end () {} }, () => resolve('next'));
+    });
+    assert.strictEqual(skipped, 'next');
   });
 
   it('/goon council, embassy, permafleet, voice, and roles start their scripts in the caller’s DMs', async function () {
@@ -291,7 +320,7 @@ describe('Discord application commands', function () {
         subject: GUILD
       }
     }]);
-    assert.strictEqual((await members.getMember(`discord:${KERSA.id}`)).displayName, 'Kersa | PF');
+    assert.strictEqual(await members.getMember(`discord:${KERSA.id}`), null, 'setup does not link a profile');
   });
 
   it('/goon setup refuses members who cannot manage the server, and explains closed DMs', async function () {
@@ -354,12 +383,12 @@ describe('Discord application commands', function () {
     it('DMs a reviewer everyone waiting, and refuses everyone else', async function () {
       const reviews = new FakeReviews();
       const commands = new Commands({ members, reviews, register: false });
-      assert.strictEqual(await run(commands), 'Check your DMs: 2 sign-ins are waiting for review.');
+      assert.strictEqual(await run(commands), 'Check your DMs: 2 officer sign-ins are waiting for review.');
       assert.deepStrictEqual(reviews.begun, [{ id: KERSA.id, name: 'Kersa' }]);
       reviews.pending = 1;
-      assert.strictEqual(await run(commands), 'Check your DMs: 1 sign-in is waiting for review.');
+      assert.strictEqual(await run(commands), 'Check your DMs: 1 officer sign-in is waiting for review.');
       reviews.pending = 0;
-      assert.strictEqual(await run(commands), 'Nobody is waiting for review right now.');
+      assert.strictEqual(await run(commands), 'No officers are waiting for review right now.');
       assert.strictEqual(await run(commands, RATGROT), 'Only goon.vc’s sign-in reviewers can review sign-ins.');
       assert.strictEqual(reviews.begun.length, 3, 'the last call never reached it');
 
@@ -415,7 +444,8 @@ describe('Discord application commands', function () {
       const campaign = goon(community).options[0];
       assert.ok(campaign.description.length <= 100);
       assert.ok(campaign.options.every((option) => option.description.length <= 100));
-      assert.deepStrictEqual(campaign.options.map((option) => option.name), ['message', 'role', 'exclude_role', 'active_days', 'script', 'send_at']);
+      assert.deepStrictEqual(campaign.options.map((option) => option.name), ['script', 'message', 'role', 'exclude_role', 'active_days', 'send_at']);
+      assert.ok(campaign.options.every((option) => !option.required), 'script comes first, so message cannot be required');
     });
 
     it('previews privately with every recipient by name, then sends only to them when its author presses Send', async function () {
@@ -465,6 +495,24 @@ describe('Discord application commands', function () {
       assert.strictEqual(campaigns.list().length, 1, 'no draft is saved while the server is cooling down');
     });
 
+    it('tells the author when Discord will not list members, instead of a generic error', async function () {
+      const commands = new Commands({ members, community, register: false, now: () => clock });
+      const call = await run(commands, { strings: { message: 'Hangar night' }, roles: { role: PILOTS } });
+      const [send] = buttons(call.replies[0]);
+      const original = campaigns.schedule.bind(campaigns);
+      campaigns.schedule = async () => {
+        throw Object.assign(new Error('Could not list the members of G00N SQUAD. Try again in a little while.'), { status: 429 });
+      };
+      try {
+        const sent = await press(commands, send.custom_id);
+        const text = sent.followUps[0].content;
+        assert.match(text, /Could not list the members of G00N SQUAD/);
+        assert.ok(!/Something went wrong/.test(text));
+      } finally {
+        campaigns.schedule = original;
+      }
+    });
+
     it('refuses a Send button from an older preview of the same campaign', async function () {
       const commands = new Commands({ members, community, register: false, now: () => clock });
       const call = await run(commands, { strings: { message: 'Fleet night' }, roles: { role: PILOTS } });
@@ -510,6 +558,17 @@ describe('Discord application commands', function () {
       assert.deepStrictEqual(choices.replies[0], [{ name: 'Welcome aboard', value: 'welcome' }]);
     });
 
+    it('runs a script with no message', async function () {
+      const commands = new Commands({ members, community, register: false, now: () => clock });
+      const call = await run(commands, { strings: { script: 'welcome' }, roles: { role: PILOTS } });
+      const preview = call.replies[0];
+      assert.ok(preview.content.includes('Offers **Welcome aboard** behind a Start button.'), preview.content);
+      assert.ok(!preview.content.includes('\n> '), preview.content);
+      const id = buttons(preview)[0].custom_id.split(':')[2];
+      assert.deepStrictEqual(campaigns.campaign(id).content, { type: 'script', script: 'welcome', text: '' });
+      assert.strictEqual(campaigns.campaign(id).title, 'Welcome aboard');
+    });
+
     it('does not send unless remaeus initiates it', async function () {
       community.maySendCampaign = (userId) => userId === REMAEUS.id;
       community.managers.add(REMAEUS.id);
@@ -525,7 +584,11 @@ describe('Discord application commands', function () {
       const rem = await run(commands, { user: REMAEUS, member: { displayName: 'remaeus' }, strings: { message: 'From remaeus' }, roles: { role: PILOTS } });
       const [send] = buttons(rem.replies[0]);
       assert.strictEqual(send.label, 'Send');
-      const sent = await press(commands, send.custom_id, REMAEUS);
+      const draftId = send.custom_id.split(':')[2];
+      const stored = campaigns.content.campaigns[draftId];
+      stored.preview.id = '01234567';
+      campaigns.content.approvals[draftId].preview = '01234567';
+      const sent = await press(commands, `campaign:send:${draftId}:01234567`, REMAEUS);
       assert.ok(sent.replies[0].content.startsWith('Sending to'), sent.replies[0].content);
     });
 
@@ -535,6 +598,8 @@ describe('Discord application commands', function () {
       assert.strictEqual(refused.replies[0].content, 'You need the Manage Server permission to send a campaign here.');
       const unknown = await run(commands, { strings: { message: 'Hi', script: 'nope' } });
       assert.strictEqual(unknown.replies[0].content, 'There is no conversation called `nope`. Pick one from the list.');
+      const blank = await run(commands, { strings: {} });
+      assert.strictEqual(blank.replies[0].content, 'Write the message to send.');
       const late = await run(commands, { strings: { message: 'Hi', send_at: 'in 40 days' } });
       assert.strictEqual(late.replies[0].content, 'Campaigns can be scheduled up to 30 days ahead.');
       const garbled = await run(commands, { strings: { message: 'Hi', send_at: 'soonish' } });
@@ -784,6 +849,114 @@ describe('Discord application commands', function () {
     });
   });
 
+  describe('/goon hangars', function () {
+    /** Stands in for services/hangarRefresh.js. */
+    class FakeHangars {
+      constructor () {
+        this.available = true;
+        this.guildId = GUILD;
+        this.sending = 0;
+        this.shown = null;
+        this.changes = [];
+      }
+
+      status () {
+        return { available: true, since: '2026-11-01T00:00:00.000Z', sending: this.sending };
+      }
+
+      async preview () {
+        this.shown = 'cccccccc';
+        return {
+          id: this.shown,
+          status: this.status(),
+          title: 'Update your hangar',
+          message: '**IAE is wrapping up.**\nExport again.',
+          reach: 2,
+          waiting: 4,
+          recipients: ['Nova — never', 'Old — synced 2026-09-01'],
+          current: 3,
+          asked: 5,
+          optedOut: 1,
+          script: {
+            id: 'hangar-import',
+            title: 'Sync your hangar',
+            questions: [{ say: 'Do you already have Hangar Export in Firefox?', options: ['Yes, I can export', 'No, walk me through it'], optional: false }]
+          }
+        };
+      }
+
+      async send ({ preview, by }) {
+        if (preview !== this.shown) throw Object.assign(new Error('This preview is out of date. Run `/goon hangars` again to see who it reaches now.'), { status: 409 });
+        this.changes.push({ send: preview, by });
+        this.shown = null;
+        this.sending = 1;
+        return { campaign: 'abcdefabcdef', reach: 2, status: 'sending' };
+      }
+
+      async halt ({ by }) {
+        this.changes.push({ halt: true, by });
+        this.sending = 0;
+        return { cancelled: 4 };
+      }
+    }
+
+    const run = async (commands, options = {}) => {
+      const call = interaction(Object.assign({ name: 'goon', subcommand: 'hangars', user: KERSA, member: { displayName: 'Kersa' }, permissions: 32n }, options));
+      await commands.handle(call);
+      return call;
+    };
+    const press = async (commands, customId, user = KERSA, guildId = GUILD) => {
+      const call = interaction({ user, customId, guildId, member: { displayName: 'Kersa' } });
+      await commands.handle(call);
+      return call;
+    };
+
+    it('is offered only while a hangar refresh can run', function () {
+      const names = (hangars) => new Commands({ community: { campaigns: {} }, hangars, register: false }).definitions
+        .find((definition) => definition.name === 'goon').options.map((option) => option.name);
+      assert.deepStrictEqual(names(new FakeHangars()), ['campaign', 'hangars']);
+      assert.deepStrictEqual(names(Object.assign(new FakeHangars(), { available: false })), ['campaign']);
+      const goon = new Commands({ community: { campaigns: {} }, hangars: new FakeHangars(), register: false }).definitions.find((definition) => definition.name === 'goon');
+      assert.ok(goon.options.find((option) => option.name === 'hangars').description.length <= 100);
+    });
+
+    it('previews the DM and everyone it reaches, most stale first, then sends only that preview', async function () {
+      const hangars = new FakeHangars();
+      const community = { campaigns: {}, can: async (userId) => userId === KERSA.id };
+      const commands = new Commands({ members, community, hangars, register: false });
+      const call = await run(commands);
+      const preview = call.replies[0];
+      assert.ok(preview.content.startsWith('**Hangar refresh preview.** Nothing has been sent.\n\nSend DMs this to the **2** members named below, most stale first'), preview.content);
+      assert.ok(preview.content.includes('4 more members stay due for the next batch.'), preview.content);
+      assert.ok(preview.content.includes('Each member is asked once this round.'), preview.content);
+      assert.deepStrictEqual(preview.embeds.map((embed) => embed.title), ['The hangar DM', 'Start opens: Sync your hangar']);
+      assert.ok(preview.embeds[0].description.startsWith('Reaches **2** members, most stale first (synced before 2026-11-01); skipping 3 already updated, 5 already asked, 1 opted out.\n\n**To:** Nova — never, Old — synced 2026-09-01.'), preview.embeds[0].description);
+      assert.deepStrictEqual(preview.files.map((file) => file.attachment.toString('utf8')), ['Update your hangar (2)\n1. Nova — never\n2. Old — synced 2026-09-01\n']);
+      assert.deepStrictEqual(preview.components[0].components.map((button) => [button.label, button.custom_id]), [['Send to 2 members', 'hangars:send:cccccccc'], ['Cancel', 'hangars:cancel']]);
+      assert.strictEqual(hangars.changes.length, 0, 'nothing is sent from the preview');
+
+      const stranger = await press(commands, 'hangars:send:cccccccc', REF);
+      assert.strictEqual(stranger.followUps[0].content, 'You need the Manage Server permission to manage hangar refresh.');
+      const elsewhere = await press(commands, 'hangars:send:cccccccc', KERSA, '1236721094153700000');
+      assert.strictEqual(elsewhere.followUps[0].content, 'Hangar refresh is run from the G00N SQUAD server.');
+      const forged = await press(commands, 'hangars:send:dddddddd');
+      assert.ok(forged.followUps[0].content.startsWith('This preview is out of date.'));
+      const sent = await press(commands, 'hangars:send:cccccccc');
+      assert.strictEqual(sent.replies[0].content, 'Sending to **2** of the members you previewed now, most stale first, one DM every few seconds. Nothing more goes out until someone runs `/goon hangars` and presses Send again.');
+      assert.deepStrictEqual(hangars.changes, [{ send: 'cccccccc', by: 'Kersa' }]);
+
+      const again = await run(commands);
+      assert.deepStrictEqual(again.replies[0].components[0].components.map((button) => button.custom_id), ['hangars:send:cccccccc', 'hangars:stop', 'hangars:cancel']);
+      const stopped = await press(commands, 'hangars:stop');
+      assert.strictEqual(stopped.replies[0].content, 'Stopped. 4 hangar DMs that hadn’t gone out yet won’t be sent.');
+
+      const refused = await run(commands, { permissions: 0n });
+      assert.strictEqual(refused.replies[0].content, 'You need the Manage Server permission to manage hangar refresh.');
+      const missing = await run(new Commands({ members, community, register: false }));
+      assert.strictEqual(missing.replies[0].content, 'Hangar refresh is not running right now.');
+    });
+  });
+
   it('/1v1 posts a card for the opponent, logs the duel once they confirm, and links both players', async function () {
     const commands = new Commands({ leagues, members, register: false });
     const names = { [KERSA.id]: 'Kersa | PF' };
@@ -796,8 +969,7 @@ describe('Discord application commands', function () {
     ]);
     assert.ok(!card.flags);
     assert.strictEqual((await leagues.getLeague(Leagues.OPEN_LEAGUE_ID)).duels.length, 0, 'nothing counts before the opponent confirms');
-    const caller = await members.getMember(`discord:${KERSA.id}`);
-    assert.deepStrictEqual([caller.displayName, caller.accounts[0].profile.username, caller.accounts[0].via, caller.lastLoginAt], ['Kersa | PF', 'kersa', 'command', null]);
+    assert.strictEqual(await members.getMember(`discord:${KERSA.id}`), null, 'proposing a duel does not link a profile');
     assert.strictEqual(await members.getMember(`discord:${RATGROT.id}`), null);
 
     clock += 60 * 60 * 1000;
@@ -818,7 +990,7 @@ describe('Discord application commands', function () {
       ['Kersa | PF', 'Rat', [2, 1], 'Kersa | PF', 'Rat', new Date(START).toISOString(), new Date(clock).toISOString()]
     );
     assert.ok(!JSON.stringify(league).includes(KERSA.id) && !JSON.stringify(league).includes('discord:'), 'no Discord ids or member links in public');
-    assert.strictEqual((await members.getMember(`discord:${RATGROT.id}`)).displayName, 'Rat');
+    assert.strictEqual(await members.getMember(`discord:${RATGROT.id}`), null, 'confirming a duel does not link a profile');
 
     const again = await press(commands, RATGROT, 'confirm', id);
     assert.ok(again.content.startsWith('**Kersa \\| PF** beat **Rat** 2–1'), 'a settled card just shows its outcome');
@@ -856,6 +1028,7 @@ describe('Discord application commands', function () {
     assert.strictEqual((await leagues.store.get(`/league/${Leagues.OPEN_LEAGUE_ID}`)).players[0].member, rat.id, 'pre-account links move to the member');
 
     const commands = new Commands({ leagues, members, register: false });
+    await members.memberFor(`discord:${KERSA.id}`, { create: true, via: 'oauth', displayName: 'Kersa | PF', profile: { username: 'kersa' } });
     const { id } = await report(commands, KERSA, { winner: KERSA, loser: RATGROT, names: { [KERSA.id]: 'Kersa | PF', [RATGROT.id]: 'Rat' } });
     assert.ok((await press(commands, RATGROT, 'confirm', id)).content.startsWith('**Kersa \\| PF** beat **Old Rat**'));
 
@@ -915,10 +1088,39 @@ describe('Discord application commands', function () {
       assert.strictEqual(call.replies[0].content, message);
       assert.strictEqual(call.replies[0].flags, 64);
     }
+    const delivered = [];
+    const fromDm = new Commands({
+      leagues,
+      members,
+      register: false,
+      deliver: async (user, message) => { delivered.push({ id: user.id, message }); }
+    });
     const outside = interaction({ name: '1v1', user: KERSA, users: { winner: KERSA, loser: RATGROT }, strings: { score: '1-0' }, guildId: null });
-    await commands.handle(outside);
-    assert.strictEqual(outside.replies[0].content, 'Use this in a server.');
-    assert.strictEqual((await members.getMember(`discord:${REF.id}`)).displayName, 'Referee', 'running a command creates the caller’s profile');
+    await fromDm.handle(outside);
+    assert.strictEqual(delivered.length, 1);
+    assert.strictEqual(delivered[0].id, RATGROT.id);
+    assert.ok(delivered[0].message.content.startsWith('**Kersa** says they beat you 1–0 (best of 1)'), delivered[0].message.content);
+    assert.ok(!delivered[0].message.content.includes(`<@${RATGROT.id}>`), 'the card is already in their DMs');
+    assert.ok(outside.replies[0].content.includes('Asked **Rat** to confirm in their DMs.'), outside.replies[0].content);
+    const asked = delivered[0].message.components[0].components[0].custom_id.split(':')[2];
+    const pending = await leagues.getProposal(asked);
+    assert.strictEqual(pending.status, 'pending');
+    const inDm = interaction({ user: RATGROT, customId: `1v1:confirm:${asked}`, guildId: null });
+    await fromDm.handle(inDm);
+    const confirmed = inDm.updates[0] || inDm.replies[0];
+    assert.ok(confirmed.content.startsWith('**Kersa** beat **Rat** 1–0'), confirmed.content);
+
+    const closed = new Commands({
+      leagues,
+      members,
+      register: false,
+      deliver: async () => { const error = new Error('Cannot send messages to this user'); error.code = 50007; throw error; }
+    });
+    const blocked = interaction({ name: '1v1', user: KERSA, users: { winner: KERSA, loser: RATGROT }, strings: { score: '1-0' }, guildId: null });
+    await closed.handle(blocked);
+    assert.ok(blocked.replies[0].content.includes('I couldn’t DM **Rat**.'), blocked.replies[0].content);
+    assert.strictEqual((await leagues.getLeague(Leagues.OPEN_LEAGUE_ID)).duels.length, 1, 'a duel nobody was asked to confirm is not logged');
+    assert.strictEqual(await members.getMember(`discord:${REF.id}`), null, 'running a command does not create a profile');
     assert.strictEqual(await members.getMember(`discord:${RATGROT.id}`), null, 'naming someone does not');
   });
 
@@ -984,20 +1186,8 @@ describe('Discord application commands', function () {
       const reply = call.replies[0];
       assert.strictEqual(reply.flags, 64);
       assert.deepStrictEqual(reply.allowedMentions, { parse: [] });
-      assert.ok(reply.content.startsWith('Recorded your **yes** on **Adopt the charter**.'), reply.content);
-      assert.ok(reply.content.includes('Members: 1 yes, 0 no, 0 abstain (advisory).'), reply.content);
-      assert.ok(reply.content.includes('Orgs: 0 of 2 yes needed'), reply.content);
-      assert.ok(reply.content.includes(`(<https://goon.vc/operations/PERMAFLEET/votes/${proposal.shortId}>)`), reply.content);
-      assert.ok(!reply.content.includes(RATGROT.id));
-      assert.strictEqual((await members.getMember(`discord:${RATGROT.id}`)).displayName, 'Rat', 'the voter gets a goon.vc profile');
-
-      const again = interaction({ name: 'vote', user: RATGROT, strings: { proposal: proposal.shortId, choice: 'no' } });
-      await commands.handle(again);
-      assert.ok(again.replies[0].content.includes('Members: 0 yes, 1 no, 0 abstain'), again.replies[0].content);
-      assert.ok(!again.replies[0].content.includes('as an officer'));
-      const view = await alliance.getProposal(proposal.id);
-      assert.deepStrictEqual(view.members, { yes: 0, no: 1, abstain: 0, total: 1 });
-      assert.strictEqual(view.tally.yes + view.tally.no, 0, 'member votes do not count as org votes');
+      assert.ok(reply.content.startsWith('Sign in on goon.vc before you vote.'), reply.content);
+      assert.strictEqual(await members.getMember(`discord:${RATGROT.id}`), null, 'voting does not create a profile');
     });
 
     it('signs for the org when an officer on record votes, and counts their member vote', async function () {
@@ -1039,11 +1229,16 @@ describe('Discord application commands', function () {
     const call = interaction({ name: 'idlerpg', subcommand: 'stats', user: KERSA, member: { displayName: 'Kersa | PF' } });
     await commands.handle(call);
     assert.strictEqual(call.replies[0].content, 'IdleRPG is not running right now.');
-    const member = await members.getMember(`discord:${KERSA.id}`);
-    assert.deepStrictEqual([member.accounts[0].key, member.displayName, member.accounts[0].profile.username, member.lastLoginAt], [`discord:${KERSA.id}`, 'Kersa | PF', 'kersa', null]);
-    await members.store.set(`/members/${member.id}`, Object.assign({}, member, { displayName: 'Kersa' }));
-    await commands.handle(interaction({ name: 'idlerpg', subcommand: 'leaderboard', user: KERSA, member: { displayName: 'K' } }));
-    assert.strictEqual((await members.getMember(`discord:${KERSA.id}`)).displayName, 'Kersa', 'an existing display name is kept');
+    const fromDm = interaction({ name: 'idlerpg', subcommand: 'stats', user: KERSA, guildId: null });
+    await commands.handle(fromDm);
+    assert.strictEqual(fromDm.replies[0].content, 'IdleRPG is not running right now.');
+    const vote = interaction({ name: 'vote', user: KERSA, guildId: null, strings: { proposal: 'abc', choice: 'yes' } });
+    await commands.handle(vote);
+    assert.strictEqual(vote.replies[0].content, 'Alliance votes are not set up right now.');
+    const bounty = interaction({ name: 'bounty', subcommand: 'list', user: KERSA, guildId: null });
+    await new Commands({ members, bounties: () => null, register: false }).handle(bounty);
+    assert.strictEqual(bounty.replies[0].content, 'The bounty board is not running right now.');
+    assert.strictEqual(await members.getMember(`discord:${KERSA.id}`), null, 'checking IdleRPG does not link a profile');
   });
 
   it('/idlerpg shows profiles, the leaderboard, and stats without member ids', async function () {
@@ -1111,7 +1306,8 @@ describe('Discord application commands', function () {
       for (const option of definition.options) assert.ok(option.description.length <= 100);
     });
 
-    it('lists, finds, and edits from a DM, linking the caller', async function () {
+    it('lists, finds, and edits from a DM for someone who has signed in', async function () {
+      await members.memberFor(`discord:${KERSA.id}`, { create: true, via: 'oauth', displayName: 'Kersa', profile: { username: 'kersa' } });
       const sell = interaction({
         name: 'market',
         subcommand: 'sell',
@@ -1133,7 +1329,7 @@ describe('Discord application commands', function () {
       assert.strictEqual(listing.insurance, 'LTI');
       assert.strictEqual(listing.priceSats, 1250000);
       const kersa = await members.getMember(`discord:${KERSA.id}`);
-      assert.ok(kersa, 'running /market creates the caller’s profile');
+      assert.strictEqual(kersa.accounts[0].via, 'oauth', 'selling does not create a profile');
 
       const search = interaction({ name: 'market', subcommand: 'search', user: RATGROT, guildId: null, strings: { query: 'carrack' } });
       await commands.handle(search);
@@ -1147,6 +1343,7 @@ describe('Discord application commands', function () {
       await commands.handle(own);
       assert.deepStrictEqual(own.replies[0], [{ name: 'Carrack Expedition — 0.0125 BTC (Available)', value: listing.id }]);
 
+      await members.memberFor(`discord:${RATGROT.id}`, { create: true, via: 'oauth', displayName: 'Rat', profile: { username: 'ratgrot' } });
       const refused = interaction({ name: 'market', subcommand: 'edit', user: RATGROT, guildId: null, strings: { listing: listing.id, price: '1 BTC' } });
       await commands.handle(refused);
       assert.strictEqual(refused.replies[0].content, 'Only the seller can change this listing.');
@@ -1163,7 +1360,7 @@ describe('Discord application commands', function () {
     });
 
     it('answers Buy with escrow on a forum post with where to open the order', async function () {
-      const kersa = await members.linkDiscord(KERSA, 'Kersa');
+      const kersa = await members.memberFor(`discord:${KERSA.id}`, { create: true, via: 'oauth', displayName: 'Kersa', profile: { username: 'kersa' } });
       const listing = await market.create({ title: 'Idris-P', price: '0.02 BTC' }, kersa);
       const button = `market:buy:${listing.id}`;
 
@@ -1172,8 +1369,9 @@ describe('Discord application commands', function () {
       assert.strictEqual(discordOnly.replies[0].flags, undefined, 'deferred privately, then edited');
       assert.deepStrictEqual(discordOnly.deferredWith, { flags: 64 });
       assert.ok(discordOnly.replies[0].content.includes('Escrow needs your escrow key'), discordOnly.replies[0].content);
+      assert.strictEqual(await members.getMember(`discord:${RATGROT.id}`), null, 'buying does not link a profile');
 
-      const rat = await members.getMember(`discord:${RATGROT.id}`);
+      const rat = await members.memberFor(`discord:${RATGROT.id}`, { create: true, via: 'oauth', displayName: 'Rat', profile: { username: 'ratgrot' } });
       const identity = `fabric:${new Key().pubkey.slice(2)}`;
       await members.link(rat.id, identity, { via: 'passport' });
       const identityOnly = interaction({ user: RATGROT, customId: button, guildId: null });
@@ -1253,7 +1451,7 @@ describe('Discord application commands', function () {
       assert.match(reply.content, /works once, and expires in 30 minutes/);
       const button = claimButton(reply);
       assert.deepStrictEqual([button.type, button.style, button.label], [2, 5, 'Claim on goon.vc']);
-      assert.match(button.url, /\/rsi\/claim\?t=[0-9a-f]{64}$/);
+      assert.match(button.url, /\/services\/rsi\/claim\?t=[0-9a-f]{64}$/);
       const member = await members.getMember(`discord:${KERSA.id}`);
       assert.ok(member, 'running it links the caller’s Discord');
 
@@ -1315,7 +1513,7 @@ describe('Discord application commands', function () {
       await members.link(member.id, 'rsi:Kersa', { via: 'bio' });
       const synced = await run(attachment());
       assert.strictEqual(synced.content.split('\n')[0], 'Synced 1 ship (1 model) for **Kersa**.');
-      assert.ok(synced.content.includes('<https://goon.vc/rsi>'), synced.content);
+      assert.ok(synced.content.includes('<https://goon.vc/services/rsi>'), synced.content);
       assert.deepStrictEqual((await hangar.report()).models, [{ model: 'Gladius', manufacturer: 'Aegis Dynamics', count: 1, owners: 1 }]);
 
       files.set(HANGAR_FILE, JSON.stringify(exportFor('SomeoneElse')));
@@ -1331,7 +1529,7 @@ describe('Discord application commands', function () {
         return call.replies[0].content;
       };
       assert.match(await status(), /^Nothing synced yet\. Claim your RSI handle with `\/rsi claim`/);
-      const member = await members.getMember(`discord:${KERSA.id}`);
+      const member = await members.linkDiscord(KERSA, 'Kersa');
       await members.link(member.id, 'rsi:Kersa', { via: 'bio' });
       assert.match(await status(), /^Nothing synced yet\. Run `\/hangar guide`/);
       await hangar.importExport(member.id, exportFor('Kersa'));
@@ -1343,5 +1541,211 @@ describe('Discord application commands', function () {
       await new Commands({ members, register: false }).handle(off);
       assert.strictEqual(off.replies[0].content, 'Hangar sync is not running right now.');
     });
+  });
+
+  describe('/clips', function () {
+    const MUTE = 1n << 22n;
+    class FakeClips {
+      constructor () {
+        this.voiceEnabled = true;
+        this.channel = null;
+        this.by = null;
+        this.included = new Set();
+      }
+
+      async listen (input) {
+        if (!input.channelId) {
+          const error = new Error('Join a voice channel first, then run `/clips listen`.');
+          error.status = 400;
+          throw error;
+        }
+        if (this.channel) {
+          const error = new Error(`Already listening in #${this.channel}.`);
+          error.status = 409;
+          throw error;
+        }
+        this.channel = input.channelName || 'voice';
+        this.by = input.by || null;
+        if (this.by) this.included.add(this.by);
+        return { listening: true, channel: this.channel, notice: true };
+      }
+
+      async leaveVoice () {
+        if (!this.channel) return { listening: false, channel: null, stopped: false };
+        this.channel = null;
+        this.included = new Set();
+        return { listening: false, channel: null, stopped: true };
+      }
+
+      consent (userId, yes) {
+        if (!this.channel) return { listening: false, included: false };
+        if (yes) this.included.add(String(userId));
+        else this.included.delete(String(userId));
+        return { listening: true, included: yes };
+      }
+    }
+
+    const voiceCall = (opts = {}) => interaction(Object.assign({
+      name: 'clips',
+      user: KERSA,
+      permissions: MUTE,
+      member: { displayName: 'Kersa', voice: { channelId: VOICE, channel: { id: VOICE, name: 'PERMAFLEET' } } }
+    }, opts));
+
+    it('is registered only while clips voice is on, servers only', function () {
+      assert.ok(!new Commands({ register: false }).definitions.some((definition) => definition.name === 'clips'));
+      const commands = new Commands({ clips: () => new FakeClips(), register: false });
+      const definition = commands.definitions.find((entry) => entry.name === 'clips');
+      assert.ok(definition);
+      assert.deepStrictEqual(definition.contexts, [0]);
+      assert.strictEqual(definition.default_member_permissions, String(MUTE));
+      assert.deepStrictEqual(definition.options.map((option) => option.name), ['listen', 'leave']);
+    });
+
+    it('joins the caller’s voice channel, refuses when they are not in one, and leaves', async function () {
+      const clips = new FakeClips();
+      const commands = new Commands({ clips: () => clips, siteUrl: 'https://goon.vc', register: false });
+      const missing = voiceCall({ subcommand: 'listen', member: { displayName: 'Kersa' } });
+      await commands.handle(missing);
+      assert.ok(missing.deferred);
+      assert.strictEqual(missing.replies[0].content, 'Join a voice channel first, then run `/clips listen`.');
+
+      const listen = voiceCall({ subcommand: 'listen' });
+      await commands.handle(listen);
+      assert.ok(listen.replies[0].content.includes('Listening in #PERMAFLEET'), listen.replies[0].content);
+      assert.ok(listen.replies[0].content.includes('not Go Live'), listen.replies[0].content);
+      assert.ok(listen.replies[0].content.includes('Record me'), listen.replies[0].content);
+      assert.ok(listen.replies[0].content.includes('<https://goon.vc/clips>'), listen.replies[0].content);
+      assert.ok(!listen.replies[0].content.includes(VOICE), 'no channel id');
+      assert.strictEqual(clips.channel, 'PERMAFLEET');
+      assert.strictEqual(clips.by, KERSA.id);
+
+      const twice = voiceCall({ subcommand: 'listen' });
+      await commands.handle(twice);
+      assert.ok(twice.replies[0].content.includes('Already listening in #PERMAFLEET'), twice.replies[0].content);
+
+      const leave = voiceCall({ subcommand: 'leave', member: { displayName: 'Kersa' } });
+      await commands.handle(leave);
+      assert.ok(leave.replies[0].content.includes('Left the voice channel'), leave.replies[0].content);
+      const idle = voiceCall({ subcommand: 'leave', member: { displayName: 'Kersa' } });
+      await commands.handle(idle);
+      assert.strictEqual(idle.replies[0].content, 'I was not listening.');
+    });
+
+    it('refuses listen and leave without Mute Members, and records others only after they opt in', async function () {
+      const clips = new FakeClips();
+      const commands = new Commands({ clips: () => clips, siteUrl: 'https://goon.vc', register: false });
+      const refused = interaction({
+        name: 'clips',
+        subcommand: 'listen',
+        user: KERSA,
+        permissions: 0n,
+        member: { displayName: 'Kersa', voice: { channelId: VOICE, channel: { id: VOICE, name: 'PERMAFLEET' } } }
+      });
+      await commands.handle(refused);
+      assert.strictEqual(refused.replies[0].content, 'You need the Mute Members permission to record a voice channel.');
+      assert.strictEqual(clips.channel, null);
+
+      await commands.handle(voiceCall({ subcommand: 'listen' }));
+      const guest = interaction({ user: RATGROT, customId: 'clips:consent:1' });
+      await commands.handle(guest);
+      assert.ok(guest.replies[0].content.includes('You’re included'), guest.replies[0].content);
+      assert.ok(clips.included.has(RATGROT.id));
+      const stop = interaction({ user: RATGROT, customId: 'clips:consent:0' });
+      await commands.handle(stop);
+      assert.ok(stop.replies[0].content.includes('You won’t be recorded'), stop.replies[0].content);
+      assert.ok(!clips.included.has(RATGROT.id));
+    });
+
+    it('posts and lists bounties without Discord ids', async function () {
+      const posted = [];
+      const bounties = {
+        base: '/bounties',
+        list () {
+          return [{ id: 'abc123', target: 'BadGuy', reward: '150,000 aUEC', status: 'open', path: '/bounties/abc123', posterHandle: 'Poster' }];
+        },
+        async create (input, member) {
+          posted.push({ input, memberId: member.id });
+          return { id: 'abc123', target: input.target, reward: '150,000 aUEC', path: '/bounties/abc123' };
+        }
+      };
+      const commands = new Commands({ members, bounties: () => bounties, siteUrl: 'https://goon.vc', register: false });
+      await members.memberFor(`discord:${KERSA.id}`, { create: true, via: 'oauth', displayName: 'Kersa', profile: { username: 'kersa' } });
+      assert.ok(commands.definitions.some((definition) => definition.name === 'bounty'));
+      assert.ok(!new Commands({ register: false }).definitions.some((definition) => definition.name === 'bounty'));
+      const post = interaction({ name: 'bounty', subcommand: 'post', user: KERSA, strings: { target: 'BadGuy', reward: '150k', note: 'Gladius' } });
+      await commands.handle(post);
+      assert.strictEqual(posted.length, 1);
+      assert.strictEqual(posted[0].input.target, 'BadGuy');
+      assert.strictEqual(posted[0].input.reward, '150k');
+      assert.ok(post.replies[0].content.includes('<https://goon.vc/bounties/abc123>'), post.replies[0].content);
+      assert.ok(!post.replies[0].content.includes(KERSA.id));
+      const list = interaction({ name: 'bounty', subcommand: 'list', user: RATGROT, strings: { query: 'idris' } });
+      await commands.handle(list);
+      assert.ok(list.replies[0].content.includes('[open](<https://goon.vc/bounties/abc123>)'), list.replies[0].content);
+      assert.ok(!list.replies[0].content.includes(RATGROT.id));
+      const help = interaction({ name: 'help', user: KERSA, strings: { command: 'bounty' } });
+      await commands.handle(help);
+      assert.ok(help.replies[0].content.includes('/bounty post'), help.replies[0].content);
+      assert.ok(help.replies[0].content.includes('<https://goon.vc/bounties>'), help.replies[0].content);
+    });
+
+    it('/help lists listen and leave while clips voice is on', async function () {
+      const commands = new Commands({ clips: () => new FakeClips(), siteUrl: 'https://goon.vc', register: false });
+      const call = interaction({ name: 'help', user: KERSA, strings: { command: 'clips' } });
+      await commands.handle(call);
+      const text = call.replies[0].content;
+      assert.ok(text.includes('`/clips listen`'), text);
+      assert.ok(text.includes('`/clips leave`'), text);
+      assert.ok(text.includes('Needs Mute Members.'), text);
+      assert.ok(text.includes('not Go Live video'), text);
+      assert.ok(text.includes('<https://goon.vc/clips>'), text);
+      assert.ok(!text.includes(VOICE), text);
+    });
+  });
+});
+
+describe('/agent', function () {
+  const agent = {
+    origin: 'https://sensemaker.io',
+    id: AURA_AGENT_ID,
+    fetch: async (url, opts) => {
+      agent.last = { url, body: JSON.parse(opts.body) };
+      if (agent.fail) return { ok: false, status: 503, text: async () => '{"error":"down"}' };
+      return { ok: true, status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: 'The week board lists it.' } }] }) };
+    }
+  };
+
+  it('stays unregistered until an agent is configured', function () {
+    assert.ok(!new Commands({ register: false }).definitions.some((definition) => definition.name === 'agent'));
+    const live = new Commands({ register: false, agent });
+    assert.ok(live.definitions.some((definition) => definition.name === 'agent'));
+    assert.ok(live.definitions.find((definition) => definition.name === 'help').options[0].choices.some((choice) => choice.value === 'agent'));
+  });
+
+  it('posts the agent’s answer in the channel and sends only the question', async function () {
+    const commands = new Commands({ register: false, agent });
+    const call = interaction({ name: 'agent', user: KERSA, strings: { prompt: 'When is the op?' } });
+    await commands.handle(call);
+    assert.strictEqual(call.deferredWith, undefined, 'the answer is posted, not whispered');
+    assert.strictEqual(call.replies[0].content, 'The week board lists it.');
+    assert.strictEqual(call.replies[0].flags, undefined);
+    assert.deepStrictEqual(agent.last.body, {
+      agent: AURA_AGENT_ID,
+      messages: [{ role: 'user', content: 'When is the op?' }]
+    });
+    assert.ok(!JSON.stringify(agent.last).includes(KERSA.id));
+  });
+
+  it('says so when sensemaker.io does not answer', async function () {
+    agent.fail = true;
+    const commands = new Commands({ register: false, agent });
+    const errors = [];
+    commands.on('error', (...parts) => errors.push(parts.join(' ')));
+    const call = interaction({ name: 'agent', user: KERSA, guildId: null, strings: { prompt: 'Hello' } });
+    await commands.handle(call);
+    assert.strictEqual(call.replies[0].content, 'Sensemaker didn’t answer. Try again in a moment.');
+    assert.ok(errors.some((line) => line.includes('/agent')));
+    agent.fail = false;
   });
 });

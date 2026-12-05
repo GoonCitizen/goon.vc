@@ -1,0 +1,73 @@
+/* Self-hosted fonts (Latin subsets), from @fontsource 5.3.0. SIL Open Font License 1.1: see the LICENSE-*.txt files here. */
+/* bungee-latin-400-normal */
+@font-face {
+  font-family: 'Bungee';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(/fonts/bungee-latin-400-normal.woff2) format('woff2');
+}
+/* rajdhani-latin-400-normal */
+@font-face {
+  font-family: 'Rajdhani';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(/fonts/rajdhani-latin-400-normal.woff2) format('woff2');
+}
+/* rajdhani-latin-500-normal */
+@font-face {
+  font-family: 'Rajdhani';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url(/fonts/rajdhani-latin-500-normal.woff2) format('woff2');
+}
+/* rajdhani-latin-600-normal */
+@font-face {
+  font-family: 'Rajdhani';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url(/fonts/rajdhani-latin-600-normal.woff2) format('woff2');
+}
+/* rajdhani-latin-700-normal */
+@font-face {
+  font-family: 'Rajdhani';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url(/fonts/rajdhani-latin-700-normal.woff2) format('woff2');
+}
+/* orbitron-latin-500-normal */
+@font-face {
+  font-family: 'Orbitron';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url(/fonts/orbitron-latin-500-normal.woff2) format('woff2');
+}
+/* orbitron-latin-700-normal */
+@font-face {
+  font-family: 'Orbitron';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url(/fonts/orbitron-latin-700-normal.woff2) format('woff2');
+}
+/* orbitron-latin-900-normal */
+@font-face {
+  font-family: 'Orbitron';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 900;
+  src: url(/fonts/orbitron-latin-900-normal.woff2) format('woff2');
+}
+/* share-tech-mono-latin-400-normal */
+@font-face {
+  font-family: 'Share Tech Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(/fonts/share-tech-mono-latin-400-normal.woff2) format('woff2');
+}

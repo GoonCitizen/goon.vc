@@ -44,9 +44,37 @@ poll secret, or device cluster is involved. What keeps it safe:
 - **Links need a real sign-in.** A session started by a one-time RSI claim
   link can't link accounts (`one_time_link`), and every Link button names the
   member the account will join before it goes ahead.
-- **No framing, one channel.** `/sessions` is sent with `frame-ancestors
-  'none'`. The page talks to Passport only over the `MessagePort` it handed
+- **No framing, one channel.** Every page, `/sessions` included, is sent with
+  `frame-ancestors 'none'` (the site's `security.frameAncestors`; `@fabric/http`
+  would otherwise default to `'self'`). Hub API responses proxied through this
+  origin get `default-src 'none'; frame-ancestors 'none'; sandbox` and
+  `nosniff`, whatever the Hub sent. The page talks to Passport only over the `MessagePort` it handed
   over with the challenge.
+- **Only our scripts run.** The SPA document is sent with a
+  `Content-Security-Policy` built from it at serve time
+  (`functions/contentPolicy.js`): `script-src 'self'` plus the SHA-256 of each
+  inline script, `font-src 'self'`, `object-src 'none'`, `base-uri 'none'`,
+  `form-action 'self'` plus the origins of its own form actions (the
+  squadron application's Google Form), and `frame-ancestors 'none'`. Never
+  add an inline event handler (`onclick="…"`): no hash can allow it, so it
+  silently does nothing. Fonts are self-hosted in `assets/fonts`; no page
+  calls a font CDN.
+- **Writes come from this origin.** The session cookie is `SameSite=Lax`,
+  which a sibling host on the same site (`relay.goon.vc`, `hub.goon.vc`) still
+  gets sent with a form POST. Any request but GET, HEAD and OPTIONS that
+  carries a cookie must come from a page on this origin (`Sec-Fetch-Site:
+  same-origin`, else a matching `Origin`), or it gets 403
+  (`functions/sameOriginWrites.js`). Writes without a cookie, non-browser
+  clients, and the Hub API paths (which never forward cookies) pass.
+- **Passport keys are per site.** Passport signs goon.vc in with a key
+  derived for this origin, not the account's one key, so sites cannot link a
+  member by key. Members who signed in before that change were marked on the
+  first start after it (`/migrations/passport-site-keys`). Their old key
+  stays linked, so officer records, signed votes and escrow keys still find
+  them, and the mark clears when they link the new key. Signing in with
+  Discord and then Passport does that, or Passport first and then Discord
+  (the merge keeps the older profile). A Passport-only member cannot be
+  matched by the server: nothing links their two keys.
 - **Escrow keys are cosigner keys.** A Market party's escrow key is the BIP87
   cosigner key Passport discloses with consent, endorsed by the identity key;
   sign-in never shares an xpub.
@@ -93,6 +121,18 @@ member, and `/members/<id>` shows a profile only to that member.
   name, Discord display name or username); anything else is refused (400).
   Names show on votes, the Market, and reviews, so no one can pick another
   member's name without holding their account.
+
+## Voice clips
+`/clips listen` records talk into the public clip library. Public JSON is
+display names only (never Discord ids), but the audio itself is public.
+- **Mute Members starts and stops it.** Discord hides `/clips` from everyone
+  else (`default_member_permissions`), and the command checks the permission
+  again on listen and leave.
+- **Each speaker opts in.** The member who started listen is included. A
+  notice in that voice channel has Record me / Don’t record me; speakers who
+  join later are not mixed until they press Record me. Bots are never recorded.
+- **A missing notice fails closed.** If the bot cannot post in that channel,
+  only the listener is recorded.
 
 ## Learnings (2026-08-14)
 - Hosted GoonCitizen privacy gates live in **`star-citizen-live`**, not here.

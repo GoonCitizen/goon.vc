@@ -1,13 +1,25 @@
 'use strict';
 
 const goonSquad = require('../contracts/goon-squad.json');
+const { AURA_AGENT_ID } = require('../functions/sensemakerAgent');
+const { resolveRunMode } = require('../functions/runMode');
+
+const run = resolveRunMode();
 
 /**
- * Local settings for GOON.VC (HTML site + Hub API zipper).
+ * Local settings for GOON.VC. `GOON_MODE` picks how this install runs
+ * (functions/runMode.js): unset or `org` is an org hub (Fabric listen, WebRTC,
+ * this org's alliance seat); `public` is PERMAFLEET Public, the HTML site plus
+ * the Hub API zipper. goon.vc production sets `public` (deploy/env.example,
+ * deploy/goonvc.service); an install upgraded from before modes must add it.
  * Edit site.* to change title, Discord widget, Bitcoin, footer without touching templates.
  */
 module.exports = {
   name: 'GOON.VC',
+  // `org` (default) listens as a Fabric node for one alliance org.
+  // `public` is PERMAFLEET Public: the HTML zipper. See functions/runMode.js.
+  mode: run.mode,
+  run,
 
   /**
    * Upstream Fabric Hub that owns /sessions, /device-links, /services/rpc.
@@ -18,8 +30,12 @@ module.exports = {
    */
   hub: {
     origin: process.env.FABRIC_HUB_ORIGIN || 'https://hub.fabric.pub',
-    seeds: (process.env.FABRIC_HUB_SEEDS ?? 'https://hub.goon.vc').split(',').map((s) => s.trim()).filter(Boolean)
+    seeds: (process.env.FABRIC_HUB_SEEDS ?? 'https://hub.goon.vc').split(',').map((s) => s.trim()).filter(Boolean),
+    // PERMAFLEET Public proxies Hub APIs. An org hub serves them itself.
+    proxy: run.features.hubProxy
   },
+  // Org mode answers browser WebRTC signaling on this process.
+  webrtc: run.features.webrtc,
 
   http: {
     port: Number(process.env.FABRIC_HUB_PORT || process.env.PORT || 8080) || 8080,
@@ -46,15 +62,12 @@ module.exports = {
     redirectUri: process.env.DISCORD_REDIRECT_URI || null,
     schedule: {
       brand: process.env.DISCORD_SCHEDULE_BRAND || 'permafleet',
-      // Member orgs' and squadrons' Discord servers whose events join guildId's
-      // on the PERMAFLEET schedule. The bot must be in each to see their events.
+      // Extras on the PERMAFLEET schedule besides member-org Discords from
+      // contracts/alliance.json (GoonVC merges those automatically). The bot
+      // must be in each to see their events.
       servers: process.env.DISCORD_SCHEDULE_SERVERS
         ? process.env.DISCORD_SCHEDULE_SERVERS.split(',').map((id) => id.trim()).filter(Boolean)
         : [
-            '1145511542637482114', // 4M-CONTRACTORS (discord.gg/4m-contractors)
-            '937681528790609970', // TRDE, "Trans-Galactic" (discord.gg/GGMQYSf5S7)
-            '1439226629867044976', // AIMOS (discord.gg/aimos)
-            '1200935959961817088', // Risky Business, IDBC (discord.gg/riskyb)
             '635948860459450400' // SC Shellback, SHELLBACKS org (RED ARMY; no public invite)
           ],
       // Last successful fetch; reused when Discord is unreachable.
@@ -96,6 +109,7 @@ module.exports = {
   },
 
   // /services/operations: per-operation metrics from Discord gateway events (Fabric Store).
+  // PERMAFLEET voice counts every member-org Discord in contracts/alliance.json.
   operations: {
     path: process.env.GOON_OPERATIONS_STORE || 'stores/operations',
     file: 'contracts/operations.json',
@@ -141,7 +155,10 @@ module.exports = {
     // member present for 30 minutes). goon.vc pays voice only.
     sources: (process.env.GOON_PRESENCE_SOURCES || 'voice').split(','),
     channels: [], // empty = every voice channel the bot can see counts
-    announcements: [goonSquad.channels.idlerpg.id] // G00N SQUAD #idlerpg
+    announcements: [goonSquad.channels.idlerpg.id], // G00N SQUAD #idlerpg
+    // Prepended to every #idlerpg post. Unset posts the game text as written,
+    // which is what production does. Env only (this file is tracked).
+    prefix: process.env.GOON_PRESENCE_PREFIX || ''
   },
 
   // /tournaments: templates and every tournament run from one (Fabric Store, kept forever).
@@ -162,10 +179,15 @@ module.exports = {
   // key (fabric.xprv / stores/fabric).
   alliance: {
     path: process.env.GOON_ALLIANCE_STORE || 'stores/alliance',
-    file: process.env.GOON_ALLIANCE_ROSTER || 'contracts/alliance.json'
+    file: process.env.GOON_ALLIANCE_ROSTER || 'contracts/alliance.json',
+    // Org hub: this install's roster symbol, and whether its Fabric key is that seat.
+    org: run.org,
+    federations: run.features.federations,
+    votes: run.features.votes,
+    federationOrigin: run.federationOrigin
   },
 
-  // /red-army: orgs and Discord servers that have added the bot but are not yet
+  // /operations/red-army: orgs and Discord servers that have added the bot but are not yet
   // PERMAFLEET members (contracts/red-army.json). Not a vote and not a federation.
   redArmy: {
     file: process.env.GOON_RED_ARMY_ROSTER || 'contracts/red-army.json'
@@ -191,12 +213,37 @@ module.exports = {
     payGraceHours: 24,
     deliveryDays: 7,
     confirmDays: 3,
+    allowMainnet: process.env.GOON_MARKET_MAINNET === '1',
+    arbiters: (process.env.GOON_MARKET_ARBITERS || '').split(',').map((s) => s.trim()).filter(Boolean)
+  },
+
+  // /bounties: a price in aUEC on an RSI handle. GOON_BOUNTIES=0 turns the board off.
+  bounties: {
+    enabled: process.env.GOON_BOUNTIES !== '0',
+    path: process.env.GOON_BOUNTIES_STORE || 'stores/bounties',
+    network: process.env.GOON_MARKET_NETWORK || null,
+    allowMainnet: process.env.GOON_MARKET_MAINNET === '1',
     arbiters: (process.env.GOON_MARKET_ARBITERS || '').split(',').map((s) => s.trim()).filter(Boolean)
   },
 
   // Discord application commands /idlerpg and /1v1, answered on the operations gateway client.
   commands: {
     enabled: process.env.GOON_COMMANDS !== '0'
+  },
+
+  // /agent: one question to a single agent on sensemaker.io. The Sensemaker
+  // Discord bot already running this process posts the answer in the channel.
+  // Channel messages are not answered. GOON_AGENT=0 leaves the command
+  // unregistered. The default agent is AURA on the public instance.
+  // GOON_AGENT_TOKEN is optional and env-only (this file is tracked).
+  // The question leaves this host for GOON_AGENT_ORIGIN, a third party: an
+  // org hub that has not told its members so should set GOON_AGENT=0.
+  agent: {
+    enabled: process.env.GOON_AGENT !== '0',
+    origin: process.env.GOON_AGENT_ORIGIN || 'https://sensemaker.io',
+    id: process.env.GOON_AGENT_ID || AURA_AGENT_ID,
+    token: process.env.GOON_AGENT_TOKEN || null,
+    timeoutMs: Number(process.env.GOON_AGENT_TIMEOUT_MS) || undefined
   },
 
   // /services/leaderboards/1v1: the ladder pinned in G00N SQUAD #1v1-challenges (Fabric Store).
@@ -229,6 +276,17 @@ module.exports = {
     path: process.env.GOON_WELCOME_STORE || 'stores/welcome'
   },
 
+  // Hangar refresh DMs after a sale (contracts/hangar-refresh.json). Nothing goes
+  // out until someone with Manage Server runs `/goon hangars` and Send is pressed.
+  // The default contract names the G00N SQUAD server; a fork sets
+  // GOON_HANGARS_CONTRACT to its own copy (with its guildId).
+  hangars: {
+    path: process.env.GOON_HANGARS_STORE || 'stores/hangars',
+    contract: process.env.GOON_HANGARS_CONTRACT
+      ? require('../functions/hangarRefresh').load(require('path').resolve(process.env.GOON_HANGARS_CONTRACT))
+      : undefined
+  },
+
   // Members' ships from Hangar Export JSON (`/hangar import`); public totals at /services/hangar.
   hangar: {
     path: process.env.GOON_HANGAR_STORE || 'stores/hangar'
@@ -236,6 +294,9 @@ module.exports = {
 
   // /clips: videos and screenshots from the Discord clip channels, low-res proxies for the
   // storyboard editor, and server-side renders (Fabric Store + media on disk).
+  // `/clips listen` joins the caller's voice channel and records talk (not Go Live
+  // video); GOON_CLIPS_VOICE=0 turns that off. One channel at a time; idle leave
+  // when empty. Public JSON is names only.
   // Channels are ids, exact names, or "/regex/" (default: names with "clip(s)"/"video(s)"/"screenshot(s)",
   // plus every media channel); threads under a matched channel are read too.
   // Needs ffmpeg + ffprobe on PATH; the bot needs View Channel + Read Message History.
@@ -276,7 +337,13 @@ module.exports = {
         ? process.env.GOON_CLIPS_STREAM_CHANNELS.split(',').map((s) => s.trim()).filter(Boolean)
         : [goonSquad.channels.streams.id, '/(^|[^a-z])streams?([^a-z]|$)/']
     },
-    poll: process.env.GOON_CLIPS !== '0'
+    poll: process.env.GOON_CLIPS !== '0',
+    voice: {
+      enabled: process.env.GOON_CLIPS_VOICE !== '0',
+      chunkMs: process.env.GOON_CLIPS_VOICE_CHUNK_MS ? Number(process.env.GOON_CLIPS_VOICE_CHUNK_MS) : undefined,
+      silenceMs: process.env.GOON_CLIPS_VOICE_SILENCE_MS ? Number(process.env.GOON_CLIPS_VOICE_SILENCE_MS) : undefined,
+      idleMs: process.env.GOON_CLIPS_VOICE_IDLE_MS ? Number(process.env.GOON_CLIPS_VOICE_IDLE_MS) : undefined
+    }
   },
 
   // Relay of G00N SQUAD public channels (@everyone can view; text / announcement,
@@ -284,15 +351,20 @@ module.exports = {
   // Federation group: set GOON_FABRIC_GROUP (and that group's contract id) from
   // GoonCitizen, then add the relay key (logged on start, GET /services/fabric)
   // to the group. Needs the Message Content intent on the bot. The key is
-  // GOON_FABRIC_XPRV, else one generated once and kept in the store. The Peer
-  // only dials out; GOON_FABRIC_RELAY=0 turns relaying off.
+  // GOON_FABRIC_XPRV, else one generated once and kept in the store.
+  // Discord relay dials out and stays off without a group (GOON_FABRIC_RELAY=0
+  // turns it off). Org mode also listens (GOON_FABRIC_NODE, FABRIC_PORT,
+  // FABRIC_INTERFACE) so this process is a Fabric node. PERMAFLEET Public does not.
   fabric: {
     path: process.env.GOON_FABRIC_STORE || 'stores/fabric',
     xprv: process.env.GOON_FABRIC_XPRV || null,
     peers: (process.env.GOON_FABRIC_PEERS ?? 'hub.fabric.pub:7777,relay.goon.vc:7777').split(',').map((s) => s.trim()).filter(Boolean),
     group: process.env.GOON_FABRIC_GROUP || null,
     contract: process.env.GOON_FABRIC_GROUP_CONTRACT || null,
-    relay: process.env.GOON_FABRIC_RELAY !== '0'
+    relay: process.env.GOON_FABRIC_RELAY !== '0',
+    node: run.features.fabricNode,
+    port: run.fabric.port,
+    interface: run.fabric.interface
   },
 
   site: {

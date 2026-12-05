@@ -212,6 +212,32 @@ describe('FabricRelay service', function () {
     assert.ok(!FabricRelay.enabled({}));
   });
 
+  it('listens as a Fabric node without a Discord relay group', async function () {
+    const operations = new EventEmitter();
+    const relay = new FabricRelay({
+      path: dir,
+      guildId: GUILD,
+      node: true,
+      port: 7779,
+      interface: '0.0.0.0',
+      operations,
+      Peer: FakePeer
+    });
+    await relay.start();
+    const peer = FakePeer.last;
+    assert.strictEqual(relay.peer, peer);
+    assert.strictEqual(peer.settings.listen, true);
+    assert.strictEqual(peer.settings.port, 7779);
+    assert.strictEqual(peer.settings.interface, '0.0.0.0');
+    assert.strictEqual(peer.settings.listenPortAttempts, 1);
+    assert.strictEqual(relay.discord, null);
+    operations.emit('gateway', new FakeDiscord([fakeGuild()]));
+    assert.strictEqual(relay.discord, null, 'no group, so the Discord relay stays off');
+    assert.strictEqual(relay.status().listen, true);
+    assert.strictEqual(relay.status().status, 'listening');
+    await relay.stop();
+  });
+
   it('relays public channel messages of the home server as group shares', async function () {
     const guild = fakeGuild();
     const other = fakeGuild(OTHER_GUILD);
@@ -273,6 +299,7 @@ describe('FabricRelay service', function () {
     assert.strictEqual(status.status, 'connected');
     assert.strictEqual(status.channels, 1);
     assert.ok(!JSON.stringify(status).includes('o7 pilots'), 'status carries no content');
+    assert.ok(!JSON.stringify(status).includes(GUILD), 'status carries no guild id');
     await relay.stop();
     assert.strictEqual(discord.client.listenerCount('messageCreate'), 0);
   });

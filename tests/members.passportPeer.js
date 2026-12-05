@@ -46,6 +46,7 @@ describe('Members: Passport peer sign-in by the relay key', function () {
       interface: '127.0.0.1',
       hostname: '127.0.0.1',
       listen: true,
+      path: path.join(storePath, 'server'),
       accessLog: path.join(os.tmpdir(), `goon-members-peer-${port}.log`),
       middlewares: { members: members.middleware() }
     });

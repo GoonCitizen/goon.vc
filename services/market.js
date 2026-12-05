@@ -719,6 +719,10 @@ class Market extends EventEmitter {
     };
     let changed = 0;
     for (const listing of Array.from(this.listings.values())) {
+      if (!listing.seller && listing.sellerAccount) {
+        changed += await this._claimSeller(listing.id);
+        continue;
+      }
       const seller = await current(listing.seller);
       const dibs = listing.dibs ? await current(listing.dibs.member) : null;
       if (seller === listing.seller && (!listing.dibs || dibs === listing.dibs.member)) continue;
@@ -1035,16 +1039,12 @@ class Market extends EventEmitter {
   async _sellerFor (message, thread) {
     const members = this.settings.members;
     const userId = message && message.author && !message.webhook_id ? message.author.id : (thread && thread.owner_id);
-    if (!members || !userId) return { member: null, name: message && message.author ? displayName(null, message.author) : null };
+    const account = userId ? `discord:${userId}` : null;
+    if (!members || !userId) return { member: null, account, name: message && message.author ? displayName(null, message.author) : null };
     const user = message && message.author && String(message.author.id) === String(userId) ? message.author : { id: userId };
     const name = user.username ? displayName(null, user) : null;
-    const member = await members.memberFor(`discord:${userId}`, {
-      create: true,
-      via: 'directory',
-      profile: { username: user.username || null, globalName: user.global_name || null },
-      displayName: name
-    });
-    return { member, name: (member && member.displayName) || name };
+    const member = await members.memberFor(account).catch(() => null);
+    return { member, account, name: (member && member.displayName) || name };
   }
 
   /**
@@ -1053,6 +1053,29 @@ class Market extends EventEmitter {
    * @param {Object} thread Discord REST thread
    * @returns {Promise<number>}
    */
+  /**
+   * Hand a mirrored listing to its forum author once they have a member
+   * profile. Looks only: never creates a member.
+   * @param {string} listingId
+   * @returns {Promise<number>} 1 when the seller was set
+   */
+  async _claimSeller (listingId) {
+    const members = this.settings.members;
+    const listing = this.listings.get(listingId);
+    if (!members || !listing || listing.seller || !listing.sellerAccount) return 0;
+    const member = await members.memberFor(listing.sellerAccount).catch(() => null);
+    if (!member) return 0;
+    return this._exclusive(async () => {
+      const record = this.listings.get(listingId);
+      if (!record || record.seller) return 0;
+      record.seller = member.id;
+      record.sellerAccount = null;
+      await this._saveListing(record);
+      this.emit('log', 'MARKET', `listing ${record.id} handed to its forum author`);
+      return 1;
+    });
+  }
+
   async _syncThread (token, thread) {
     const threadId = String(thread.id);
     if (!this.forum || String(thread.parent_id) !== this.forum.id) return 0;
@@ -1064,6 +1087,7 @@ class Market extends EventEmitter {
       changed = 1;
     } else {
       changed = await this._applyThread(listingId, thread);
+      changed = (await this._claimSeller(listingId)) || changed;
     }
     const replies = await this._readReplies(token, thread, listingId);
     return changed || (replies ? 1 : 0);
@@ -1091,6 +1115,9 @@ class Market extends EventEmitter {
         id: this._uniqueId(),
         tags: parsed.tags,
         seller: seller.member ? seller.member.id : null,
+        // Private. The forum author before they sign in, so the listing is
+        // theirs once they do (`_claimSeller`). Never in `_view`.
+        sellerAccount: seller.member ? null : (seller.account || null),
         sellerName: seller.name || (starter && starter.author ? displayName(null, starter.author) : null),
         forum: {
           guildId: this.guildId,
