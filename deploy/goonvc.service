@@ -9,6 +9,10 @@ Type=simple
 User=goonvc
 Group=goonvc
 WorkingDirectory=/opt/goon.vc
+# PERMAFLEET Public unless .env says otherwise (EnvironmentFile wins over
+# Environment=). Unset GOON_MODE would make this host an org hub that listens
+# on Fabric :7777 and stops proxying Hub APIs.
+Environment=GOON_MODE=public
 EnvironmentFile=/opt/goon.vc/.env
 ExecStart=/usr/bin/node scripts/node.js
 Restart=on-failure

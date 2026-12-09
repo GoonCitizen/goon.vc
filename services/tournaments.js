@@ -147,6 +147,7 @@ class Tournaments {
    * @param {string} [settings.basePath] Site path of the tournaments pages (for link previews).
    * @param {string} [settings.password] Unlocks edits to finished tournaments; without one they stay final.
    * @param {Function} [settings.identify] `async (req) => displayName|null` for the change log.
+   * @param {Function} [settings.viewer] `async (req) => { signedIn, name, moderator }`. When set, every change needs a signed-in member (401), and a DQ, an undo, or an edit to a finished tournament needs a moderator (403); responses carry `viewer { signedIn, moderator }`. Without it, anyone may write (a library with no sign-in).
    * @param {Function} [settings.onResults] `async (report, by)` whenever a locked tournament changes: its champion is recorded, or an edit changes or reopens its results ({@link Tournaments#report}); its failures never fail the game.
    * @param {Function} [settings.now] Clock, injected for tests.
    */
@@ -156,6 +157,7 @@ class Tournaments {
       basePath: '/tournaments',
       password: null,
       identify: null,
+      viewer: null,
       onResults: null,
       now: () => Date.now()
     }, Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined)));
@@ -172,6 +174,22 @@ class Tournaments {
     const expected = this.settings.password;
     if (!expected || typeof password !== 'string' || !password) return false;
     return crypto.timingSafeEqual(digest(password), digest(expected));
+  }
+
+  /**
+   * Who is asking. Without a `viewer` hook everyone may write and moderate.
+   * @returns {Promise<{ signedIn: boolean, name: string|null, moderator: boolean, known: boolean }>}
+   */
+  async _viewer (req, method) {
+    if (typeof this.settings.viewer === 'function') {
+      const seen = await Promise.resolve(this.settings.viewer(req)).catch(() => null);
+      const signedIn = !!(seen && seen.signedIn);
+      return { signedIn, name: signedIn ? (seen.name || null) : null, moderator: signedIn && seen.moderator === true, known: true };
+    }
+    const name = typeof this.settings.identify === 'function' && method !== 'GET'
+      ? await Promise.resolve(this.settings.identify(req)).catch(() => null)
+      : null;
+    return { signedIn: true, name: name || null, moderator: true, known: false };
   }
 
   async start () {
@@ -588,26 +606,35 @@ class Tournaments {
       const parts = pathname.slice(BASE.length).split('/').filter(Boolean);
       const body = (req.body && typeof req.body === 'object') ? req.body : {};
       Promise.resolve().then(async () => {
-        const by = typeof this.settings.identify === 'function' && method !== 'GET'
-          ? await Promise.resolve(this.settings.identify(req)).catch(() => null)
-          : null;
+        const viewer = await this._viewer(req, method);
+        const by = viewer.name;
+        const seen = (payload) => viewer.known ? Object.assign({}, payload, { viewer: { signedIn: viewer.signedIn, moderator: viewer.moderator } }) : payload;
+        if (method !== 'GET' && !viewer.signedIn) throw fail(401, 'Sign in to run tournaments.');
         const [seriesId, slug, action] = parts;
         if (!parts.length) {
-          if (method === 'GET') return [200, { tournaments: await this.listTournaments() }];
-          if (method === 'POST') return [201, await this.createTournament(body, by)];
+          if (method === 'GET') return [200, seen({ tournaments: await this.listTournaments() })];
+          if (method === 'POST') return [201, seen(await this.createTournament(body, by))];
         } else if (parts.length === 1) {
           if (method === 'GET') {
             const tournaments = await this.listTournaments(seriesId);
             if (!tournaments.length) throw fail(404, 'No such tournament.');
-            return [200, { tournaments }];
+            return [200, seen({ tournaments })];
           }
         } else if (parts.length === 2) {
           if (method === 'GET') {
             const tournament = await this.getTournament(seriesId, slug);
             if (!tournament) throw fail(404, 'No such tournament.');
-            return [200, publicTournament(tournament)];
+            return [200, seen(publicTournament(tournament))];
           }
         } else if (parts.length === 3 && method !== 'GET') {
+          // Disqualifying, taking back a result, and editing a finished
+          // tournament are moderator work.
+          if (!viewer.moderator && ['unlock', 'forfeits', 'undo'].includes(action)) {
+            throw fail(403, 'Only PERMAFLEET officers can disqualify players, undo results, or edit finished tournaments.');
+          }
+          if (!viewer.moderator && req.headers && req.headers[PASSWORD_HEADER]) {
+            throw fail(403, 'Only PERMAFLEET officers can edit finished tournaments.');
+          }
           const offered = action === 'unlock' ? body.password : req.headers && req.headers[PASSWORD_HEADER];
           const password = typeof offered === 'string' && offered ? offered : undefined;
           if (password && this.settings.password) {
@@ -618,12 +645,12 @@ class Tournaments {
               throw fail(401, 'Wrong password.');
             }
           }
-          if (action === 'unlock' && method === 'POST') return [200, await this.unlock(seriesId, slug, password)];
-          if (action === 'players' && method === 'PUT') return [200, await this.setPlayers(seriesId, slug, body.players, by, password)];
-          if (action === 'players' && method === 'POST') return [200, await this.addPlayer(seriesId, slug, body.name, by, password)];
-          if (action === 'games' && method === 'POST') return [200, await this.recordGame(seriesId, slug, body, by, password)];
-          if (action === 'forfeits' && method === 'POST') return [200, await this.recordForfeit(seriesId, slug, body, by, password)];
-          if (action === 'undo' && method === 'POST') return [200, await this.undoGame(seriesId, slug, body, by, password)];
+          if (action === 'unlock' && method === 'POST') return [200, seen(await this.unlock(seriesId, slug, password))];
+          if (action === 'players' && method === 'PUT') return [200, seen(await this.setPlayers(seriesId, slug, body.players, by, password))];
+          if (action === 'players' && method === 'POST') return [200, seen(await this.addPlayer(seriesId, slug, body.name, by, password))];
+          if (action === 'games' && method === 'POST') return [200, seen(await this.recordGame(seriesId, slug, body, by, password))];
+          if (action === 'forfeits' && method === 'POST') return [200, seen(await this.recordForfeit(seriesId, slug, body, by, password))];
+          if (action === 'undo' && method === 'POST') return [200, seen(await this.undoGame(seriesId, slug, body, by, password))];
         }
         throw fail(parts.length > 3 ? 404 : 405, parts.length > 3 ? 'Not found' : 'Method not allowed');
       }).then(([status, payload]) => sendJson(res, status, payload), (error) => {

@@ -4,11 +4,18 @@
 3. `hub.fabric.pub` provides the generic Fabric hub (contract registry)
 4. extend `goon.vc` to include an HTTP API servicing GoonCitizen
 
-`goon.vc` is the zipper: it serves the public GoonSPA and forwards the Hub API
-paths linked signers need (`/delegations`, `/services/delegation/mailbox`,
-`/services/rpc`) so the browser origin stays `https://goon.vc`.
+`goon.vc` is the site. **PERMAFLEET Public** (`GOON_MODE=public`, which
+[`deploy/env.example`](deploy/env.example) sets) serves the GoonSPA and
+forwards the Hub API paths linked signers need (`/delegations`,
+`/services/delegation/mailbox`, `/services/rpc`) so the browser origin stays
+`https://goon.vc`. The Fabric peer only dials out.
 
-Do not add LiveRelay, Fabric Peer listen, Discord, or sidechain sync here.
+An **org hub** (unset `GOON_MODE`, or `GOON_MODE=org`) is the same process
+for one alliance org: it listens as a Fabric node, coordinates WebRTC for
+its site, and signs that org's vote in the public federation. See
+[`DEVELOPERS.md`](DEVELOPERS.md).
+
+Do not add LiveRelay or sidechain sync here. Public mode does not listen.
 GoonCitizen game-state patches belong on Hub / `relay.goon.vc`. Sidechain
 allow-prefix `'/'` is a wildcard in `@fabric/core` — never allow it.
 

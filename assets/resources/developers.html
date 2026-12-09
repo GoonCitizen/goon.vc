@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building on Fabric — a field guide for goon.vc developers</title>
+<meta name="description" content="How the Fabric projects fit together, and how to work on all of them locally with npm link.">
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/fonts/fonts.css">
+<style>
+  :root {
+    --bg: #0c0c0d;
+    --panel: #151416;
+    --panel-2: #1c1a1d;
+    --line: #2c292d;
+    --ink: #f4f1ea;
+    --muted: #9a9488;
+    --faint: #6b665c;
+    --red: #c81e1e;
+    --red-deep: #6e1010;
+    --red-wash: #241111;
+    --purple: #7c5cd6;
+    --purple-wash: #1b1528;
+    --amber: #d9a441;
+    --display: 'Orbitron', 'Arial Black', 'Helvetica Neue', Arial, sans-serif;
+    --body: 'Rajdhani', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    --mono: 'Share Tech Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 500 19px/1.55 var(--body);
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--ink); text-decoration-color: var(--red); text-underline-offset: 3px; }
+  a:hover { color: #fff; text-decoration-thickness: 2px; }
+  code, pre, kbd { font-family: var(--mono); }
+  code { font-size: .86em; background: var(--panel-2); border: 1px solid var(--line); padding: .05em .35em; border-radius: 3px; }
+  pre {
+    margin: 1rem 0 1.4rem; padding: 1rem 1.2rem; overflow-x: auto;
+    background: #09090a; border: 1px solid var(--line); border-left: 3px solid var(--red);
+    border-radius: 4px; font-size: 15px; line-height: 1.6; color: #e8e2d6;
+  }
+  pre code { background: none; border: 0; padding: 0; font-size: inherit; }
+  pre .c { color: var(--faint); }
+
+  .bar { height: 6px; background: var(--red); }
+  header.hero { padding: 72px 24px 56px; border-bottom: 1px solid var(--line);
+    background: radial-gradient(1200px 400px at 15% 0%, #2a0e0e 0%, transparent 60%); }
+  .wrap { max-width: 1040px; margin: 0 auto; }
+  .kicker { font: 700 14px/1 var(--body); letter-spacing: .4em; color: var(--red); text-transform: uppercase; }
+  h1 { font: 900 clamp(34px, 6vw, 64px)/1.05 var(--display); letter-spacing: .02em; margin: 18px 0 18px; }
+  h1 span { color: var(--red); }
+  .lede { font-size: 23px; color: #d9d3c6; max-width: 760px; margin: 0; }
+  .meta { margin-top: 26px; color: var(--faint); font-size: 15px; letter-spacing: .05em; }
+
+  nav.toc { position: sticky; top: 0; z-index: 5; background: rgba(12,12,13,.92);
+    backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+  nav.toc .wrap { display: flex; gap: 4px; overflow-x: auto; padding: 0 24px; }
+  nav.toc a { flex: none; padding: 14px 12px; font: 600 14px/1 var(--body); letter-spacing: .12em;
+    text-transform: uppercase; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; }
+  nav.toc a:hover { color: var(--ink); border-bottom-color: var(--red); }
+
+  section { padding: 64px 24px; border-bottom: 1px solid var(--line); scroll-margin-top: 46px; }
+  .num { font: 700 13px/1 var(--mono); color: var(--red); letter-spacing: .2em; }
+  h2 { font: 700 clamp(26px, 3.6vw, 38px)/1.15 var(--display); margin: 10px 0 14px; letter-spacing: .02em; }
+  h3 { font: 700 22px/1.25 var(--body); margin: 28px 0 8px; letter-spacing: .03em; }
+  p { margin: 0 0 1rem; max-width: 780px; }
+  .sub { color: var(--muted); font-size: 21px; max-width: 780px; }
+  ul.tight { padding-left: 1.2em; margin: 0 0 1rem; max-width: 800px; }
+  ul.tight li { margin: .3em 0; }
+
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); margin-top: 28px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 20px 22px 18px; position: relative; }
+  .card::before { content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; background: var(--red); border-radius: 0 2px 2px 0; }
+  .card.fabric::before { background: var(--purple); }
+  .card h3 { margin: 0 0 4px; font-size: 22px; }
+  .card .pkg { font: 14px/1.2 var(--mono); color: var(--muted); }
+  .card .who { margin: 10px 0 10px; font-size: 17px; color: #d6d0c3; }
+  .card ul { margin: 0; padding-left: 1.1em; font-size: 17px; }
+  .card ul li { margin: .2em 0; }
+  .card .repo { margin-top: 12px; font: 13px/1.4 var(--mono); color: var(--faint); }
+  .tag { display: inline-block; font: 700 11px/1 var(--body); letter-spacing: .14em; text-transform: uppercase;
+    padding: 5px 8px; border-radius: 3px; margin: 0 6px 8px 0; }
+  .tag.lib { background: var(--purple-wash); color: #b9a6f2; border: 1px solid #3a2d63; }
+  .tag.app { background: var(--red-wash); color: #f0a3a3; border: 1px solid var(--red-deep); }
+  .tag.ext { background: #1d1a10; color: var(--amber); border: 1px solid #4a3c17; }
+
+  .diagram { margin: 28px 0 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 18px; }
+  .diagram svg { display: block; width: 100%; height: auto; }
+  .caption { color: var(--faint); font-size: 15px; margin-top: 8px; }
+
+  .concepts { display: grid; gap: 1px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    background: var(--line); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-top: 26px; }
+  .concept { background: var(--panel); padding: 20px 22px; }
+  .concept h3 { margin: 0 0 6px; font-size: 20px; color: var(--ink); }
+  .concept h3 small { display: block; font: 13px/1.4 var(--mono); color: var(--red); letter-spacing: .06em; margin-bottom: 4px; }
+  .concept p { font-size: 17px; margin: 0; color: #d6d0c3; }
+
+  table { border-collapse: collapse; width: 100%; margin: 18px 0 22px; font-size: 17px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font: 700 13px/1.2 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  td code { white-space: nowrap; }
+  .tablewrap { overflow-x: auto; }
+
+  .steps { counter-reset: step; list-style: none; padding: 0; margin: 24px 0 0; }
+  .steps > li { counter-increment: step; position: relative; padding: 0 0 8px 62px; margin-bottom: 18px; }
+  .steps > li::before { content: counter(step, decimal-leading-zero); position: absolute; left: 0; top: -2px;
+    font: 700 22px/1 var(--display); color: var(--red); }
+  .steps > li > strong { display: block; font-size: 21px; margin-bottom: 4px; }
+
+  .callout { border: 1px solid var(--red-deep); background: var(--red-wash); border-radius: 6px; padding: 16px 20px; margin: 22px 0; max-width: 860px; }
+  .callout strong { color: #ffb4b4; }
+  .callout.ok { border-color: #2f4a2a; background: #121a10; }
+  .callout.ok strong { color: #b6e3a8; }
+  .callout p:last-child { margin-bottom: 0; }
+
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 24px; }
+  @media (max-width: 520px) { .two { grid-template-columns: 1fr; } body { font-size: 18px; } }
+
+  footer { padding: 48px 24px 72px; color: var(--faint); font-size: 16px; }
+  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; }
+</style>
+</head>
+<body>
+<div class="bar"></div>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="kicker">goon.vc · Developer Briefing</div>
+    <h1>Building on <span>Fabric</span></h1>
+    <p class="lede">One mesh, many applications. This is a field guide to the Fabric projects behind GoonCitizen, Hub, and Passport: what each one does, how they depend on each other, and how to run all of them from source on your own machine so a fix in one shows up in the others right away.</p>
+    <div class="meta">Status: <strong>0.1.0-RC1</strong>, still experimental · All code MIT · Read with each repo's <code>DEVELOPERS.md</code> and <code>AGENTS.md</code></div>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Sections">
+  <div class="wrap">
+    <a href="#map">The map</a>
+    <a href="#projects">Projects</a>
+    <a href="#concepts">Concepts</a>
+    <a href="#setup">Local setup</a>
+    <a href="#link">npm link</a>
+    <a href="#loop">The loop</a>
+    <a href="#desktop">Desktop apps</a>
+    <a href="#rules">Rules</a>
+    <a href="#next">Read next</a>
+  </div>
+</nav>
+
+<!-- 01 MAP -->
+<section id="map">
+  <div class="wrap">
+    <div class="num">01 / THE MAP</div>
+    <h2>Six packages, one direction</h2>
+    <p class="sub">Every Fabric project depends only on projects above it. Changes start at the top and work their way down. That one rule explains most of the workflow below.</p>
+
+    <div class="diagram" role="img" aria-label="Dependency graph: @fabric/core at the top; @fabric/http and @fabric/discord depend on core; Hub and Passport depend on core and http; GoonCitizen depends on core, http, discord and hub; goon.vc, the website, uses http and links to GoonCitizen.">
+      <svg viewBox="0 0 1000 470" xmlns="http://www.w3.org/2000/svg" font-family="Rajdhani, Helvetica Neue, Arial, sans-serif">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#6b665c"/>
+          </marker>
+        </defs>
+        <!-- tiers -->
+        <text x="18" y="62" fill="#6b665c" font-size="13" font-weight="700" letter-spacing="2">PROTOCOL</text>
+        <text x="18" y="182" fill="#6b665c" font-size="13" font-weight="700" letter-spacing="2">ADAPTERS</text>
+        <text x="18" y="302" fill="#6b665c" font-size="13" font-weight="700" letter-spacing="2">PRODUCTS</text>
+        <text x="18" y="422" fill="#6b665c" font-size="13" font-weight="700" letter-spacing="2">APPLICATION</text>
+        <line x1="130" y1="120" x2="985" y2="120" stroke="#2c292d" stroke-dasharray="3 5"/>
+        <line x1="130" y1="240" x2="985" y2="240" stroke="#2c292d" stroke-dasharray="3 5"/>
+        <line x1="130" y1="360" x2="985" y2="360" stroke="#2c292d" stroke-dasharray="3 5"/>
+
+        <!-- edges (child -> parent: "depends on") -->
+        <g stroke="#6b665c" stroke-width="1.6" fill="none" marker-end="url(#ah)">
+          <path d="M430,158 L480,90"/>          <!-- http -> core -->
+          <path d="M740,158 L580,90"/>          <!-- discord -> core -->
+          <path d="M455,278 L425,210"/>         <!-- hub -> http -->
+          <path d="M265,278 L365,210"/>         <!-- passport -> http -->
+          <path d="M505,398 L490,330"/>         <!-- gc -> hub -->
+          <path d="M590,398 L745,210"/>         <!-- gc -> discord -->
+        </g>
+        <path d="M708,423 L638,423" stroke="#6b665c" stroke-width="1.6" stroke-dasharray="5 5" fill="none" marker-end="url(#ah)"/>  <!-- goon.vc -> gc (downloads) -->
+
+        <!-- nodes -->
+        <g>
+          <rect x="410" y="38" width="200" height="50" rx="5" fill="#1b1528" stroke="#7c5cd6"/>
+          <text x="510" y="62" text-anchor="middle" fill="#f4f1ea" font-size="19" font-weight="700">@fabric/core</text>
+          <text x="510" y="80" text-anchor="middle" fill="#9a9488" font-size="13">keys · messages · Peer · contracts</text>
+        </g>
+        <g>
+          <rect x="300" y="158" width="200" height="50" rx="5" fill="#1b1528" stroke="#7c5cd6"/>
+          <text x="400" y="182" text-anchor="middle" fill="#f4f1ea" font-size="19" font-weight="700">@fabric/http</text>
+          <text x="400" y="200" text-anchor="middle" fill="#9a9488" font-size="13">web server · browser glue</text>
+        </g>
+        <g>
+          <rect x="660" y="158" width="200" height="50" rx="5" fill="#1b1528" stroke="#7c5cd6"/>
+          <text x="760" y="182" text-anchor="middle" fill="#f4f1ea" font-size="19" font-weight="700">@fabric/discord</text>
+          <text x="760" y="200" text-anchor="middle" fill="#9a9488" font-size="13">Discord ↔ Fabric adapter</text>
+        </g>
+        <g>
+          <rect x="380" y="278" width="200" height="50" rx="5" fill="#241111" stroke="#c81e1e"/>
+          <text x="480" y="302" text-anchor="middle" fill="#f4f1ea" font-size="19" font-weight="700">Hub</text>
+          <text x="480" y="320" text-anchor="middle" fill="#9a9488" font-size="13">@fabric/hub · desktop node</text>
+        </g>
+        <g>
+          <rect x="140" y="278" width="200" height="50" rx="5" fill="#1d1a10" stroke="#d9a441"/>
+          <text x="240" y="302" text-anchor="middle" fill="#f4f1ea" font-size="19" font-weight="700">Passport</text>
+          <text x="240" y="320" text-anchor="middle" fill="#9a9488" font-size="13">@fabric/passport · extension</text>
+        </g>
+        <g>
+          <rect x="430" y="398" width="200" height="50" rx="5" fill="#241111" stroke="#c81e1e"/>
+          <text x="530" y="422" text-anchor="middle" fill="#f4f1ea" font-size="19" font-weight="700">GoonCitizen</text>
+          <text x="530" y="440" text-anchor="middle" fill="#9a9488" font-size="13">@rsi/star-citizen · desktop</text>
+        </g>
+        <g>
+          <rect x="710" y="398" width="200" height="50" rx="5" fill="#151416" stroke="#6b665c" stroke-dasharray="4 4"/>
+          <text x="810" y="422" text-anchor="middle" fill="#f4f1ea" font-size="19" font-weight="700">goon.vc</text>
+          <text x="810" y="440" text-anchor="middle" fill="#9a9488" font-size="13">this website · downloads</text>
+        </g>
+      </svg>
+      <div class="caption">Arrows point at what a package <em>depends on</em>. Purple: libraries. Red: applications people install. Amber: the browser extension. Dashed: the goon.vc site. It serves HTML on <code>@fabric/http</code> and links to GoonCitizen for its downloads.</div>
+    </div>
+  </div>
+</section>
+
+<!-- 02 PROJECTS -->
+<section id="projects">
+  <div class="wrap">
+    <div class="num">02 / PROJECTS</div>
+    <h2>Who does what</h2>
+    <p class="sub">Three libraries, three things people install, and one website.</p>
+
+    <div class="grid">
+      <div class="card fabric">
+        <span class="tag lib">Library · 1 of 6</span>
+        <h3>@fabric/core</h3>
+        <div class="pkg">FabricLabs/fabric → ~/fabric</div>
+        <p class="who">The reference client and protocol. Everything else is built on it.</p>
+        <ul>
+          <li><strong>Key</strong> / Identity: secp256k1, BIP32/39 (no RSA)</li>
+          <li><strong>Message</strong>: signed, hashed wire frames (AMP)</li>
+          <li><strong>Peer</strong>: encrypted P2P on <code>:7777</code>, gossip and relay</li>
+          <li>Contracts, federations, Chain, <code>Program</code>/<code>Machine</code></li>
+          <li>Bitcoin and Lightning helpers, the <code>fabric</code> CLI</li>
+        </ul>
+        <div class="repo">Rule: no HTTP in core, ever.</div>
+      </div>
+
+      <div class="card fabric">
+        <span class="tag lib">Library · 2 of 6</span>
+        <h3>@fabric/http</h3>
+        <div class="pkg">FabricLabs/fabric-http → ~/fabric-http</div>
+        <p class="who">Serves Fabric applications to ordinary browsers as "edge servers."</p>
+        <ul>
+          <li><code>HTTPServer</code> with WebSocket, JSON-RPC at <code>/services/rpc</code></li>
+          <li>Passport sign-in server and page helpers</li>
+          <li>Shared Semantic UI theme, fonts, icons</li>
+        </ul>
+        <div class="repo">An adapter on top of core, never the other way round.</div>
+      </div>
+
+      <div class="card fabric">
+        <span class="tag lib">Library · 3 of 6</span>
+        <h3>@fabric/discord</h3>
+        <div class="pkg">FabricLabs/fabric-discord → ~/fabric-discord</div>
+        <p class="who">Connects Discord channels to the Fabric mesh. GoonCitizen uses it for chat relay.</p>
+        <ul>
+          <li>Discord service with Fabric message types</li>
+          <li>Depends on core only</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <span class="tag app">Desktop app · 4 of 6</span>
+        <h3>Hub</h3>
+        <div class="pkg">@fabric/hub · FabricLabs/hub.fabric.pub</div>
+        <p class="who">The all-in-one Fabric node for regular users: one installer, one setup wizard, and a tray icon.</p>
+        <ul>
+          <li>Fabric peer, peer discovery, WebRTC signaling for browsers</li>
+          <li>Managed Bitcoin Core (+ optional Core Lightning) downloaded for you</li>
+          <li>Documents, contracts and federations, Beacon, Payjoin</li>
+          <li>Electron shell; installers for macOS, Windows, Linux</li>
+          <li>The reference UI apps inherit from (<code>@fabric/hub/functions/*</code>)</li>
+        </ul>
+        <div class="repo">Public instance: hub.fabric.pub · also runs headless as <code>hub start</code></div>
+      </div>
+
+      <div class="card">
+        <span class="tag ext">Browser extension · 5 of 6</span>
+        <h3>Passport</h3>
+        <div class="pkg">@fabric/passport · FabricLabs/fabric-browser-extension</div>
+        <p class="who">Your Fabric identity in the browser. You sign in to Fabric sites without giving them a password or your keys.</p>
+        <ul>
+          <li>Holds identities, seeds, and the wallet password</li>
+          <li>Challenge → signed assertion → session cookie (v2)</li>
+          <li>Peer sessions to a Hub by its key, not by its origin (v3)</li>
+          <li>Pairs with Hub as a <em>linked signer</em> (six-digit code)</li>
+        </ul>
+        <div class="repo">Load unpacked from the repo's <code>assets/</code> after <code>npm run build</code></div>
+      </div>
+
+      <div class="card">
+        <span class="tag app">Desktop app · 6 of 6</span>
+        <h3>GoonCitizen</h3>
+        <div class="pkg">@rsi/star-citizen · GoonCitizen/star-citizen-live</div>
+        <p class="who">The reference <em>application</em>. A player and org node for Star Citizen that uses Fabric directly instead of extending Hub.</p>
+        <ul>
+          <li>LiveRelay: reads <code>Game.log</code> live</li>
+          <li>Officer-validated mission register, Federation <strong>Groups</strong></li>
+          <li>Signed chat, Discord bridge, <code>fabric:</code> invites</li>
+          <li>Electron desktop and Android shells</li>
+        </ul>
+        <div class="repo">Seeds hub.fabric.pub, hub.goon.vc and relay.goon.vc on :7777</div>
+      </div>
+
+      <div class="card" style="grid-column: 1 / -1;">
+        <span class="tag app">Website</span>
+        <h3>goon.vc <span class="pkg" style="font-size:14px">· GoonCitizen/goon.vc (this site)</span></h3>
+        <p class="who">The public PERMAFLEET site: an <code>@fabric/http</code> process that serves the GoonSPA and passes Hub API paths through to hub.fabric.pub, so Passport sign-in stays on <code>https://goon.vc</code>. A fork defaults to an <strong>org hub</strong>, which adds a listening Fabric node, WebRTC coordination, and that org's vote in the alliance federation. It is <em>not</em> LiveRelay. Game-state code belongs in GoonCitizen.</p>
+      </div>
+    </div>
+
+    <h3>Hub or GoonCitizen: where does my idea go?</h3>
+    <div class="tablewrap"><table>
+      <tr><th>If it is about…</th><th>It belongs in</th></tr>
+      <tr><td>Keys, message formats, peer behavior, contract types</td><td><strong>@fabric/core</strong></td></tr>
+      <tr><td>Serving a Fabric app over HTTP, sign-in plumbing, shared UI theme</td><td><strong>@fabric/http</strong></td></tr>
+      <tr><td>Rendezvous, Bitcoin, Beacon, document market, running a node for regular users</td><td><strong>Hub</strong></td></tr>
+      <tr><td>Signing, storing identities, approving requests in the browser</td><td><strong>Passport</strong></td></tr>
+      <tr><td>Star Citizen logs, missions, org Groups, fleet chat</td><td><strong>GoonCitizen</strong></td></tr>
+      <tr><td>Public pages, alliance votes, downloads for the community</td><td><strong>goon.vc</strong></td></tr>
+    </table></div>
+  </div>
+</section>
+
+<!-- 03 CONCEPTS -->
+<section id="concepts">
+  <div class="wrap">
+    <div class="num">03 / CORE CONCEPTS</div>
+    <h2>Vocabulary you'll hit in day one</h2>
+    <div class="concepts">
+      <div class="concept">
+        <h3><small>IDENTITY</small>A key is who you are</h3>
+        <p>Every person, Hub, and org node is a secp256k1 key derived with BIP32. Your Fabric identity lives at <code>m/7777'/7777'/0'/0/0</code> on mainnet (<code>7778'</code> on test networks). Bitcoin funds use separate paths, and federation cosigners use BIP87 keys, never identity keys.</p>
+      </div>
+      <div class="concept">
+        <h3><small>MESSAGES</small>Everything is a signed frame</h3>
+        <p>A Fabric <code>Message</code> carries a type, a body, a double-SHA256 hash, and optionally a BIP340 signature. A peer drops a frame whose body doesn't match its hash. A whole frame can be shared as an opaque <code>fabric:&lt;frame&gt;</code> link.</p>
+      </div>
+      <div class="concept">
+        <h3><small>THE MESH</small>Peers, relays, WebRTC</h3>
+        <p>Nodes speak encrypted TCP on <code>:7777</code>. Browsers join through a Hub's WebSocket and then form a WebRTC mesh among themselves. Hubs are rendezvous points that help peers find each other; they don't own anyone's data.</p>
+      </div>
+      <div class="concept">
+        <h3><small>PASSPORT</small>Sign in without passwords</h3>
+        <p>A site asks for a challenge, Passport signs it, and the site gets a session. The site never sees a key. Passport can also <em>link</em> to your Hub as a delegated signer: requests are approved by your signing rules or by a native prompt.</p>
+      </div>
+      <div class="concept">
+        <h3><small>CONTRACTS</small>Publish, then message</h3>
+        <p>A <code>CONTRACT_PUBLISH</code> defines something (an app namespace, an editable document, a Group). Later <code>CONTRACT_MESSAGE</code>s update it. Each contract's id is the hash of its definition, so every node computes the same id.</p>
+      </div>
+      <div class="concept">
+        <h3><small>FEDERATIONS</small>Shared custody, threshold signing</h3>
+        <p>A federation is a set of validator keys plus a threshold. All members derive the same Taproot vault. GoonCitizen Groups and the PERMAFLEET alliance vote use the same mechanism.</p>
+      </div>
+      <div class="concept">
+        <h3><small>BITCOIN</small>The settlement layer</h3>
+        <p>Fabric settles on Bitcoin: documents sell through on-chain HTLC exchanges, the Beacon commits epochs to block tips, and Payjoin and coinjoin are available on test networks. For local work, Hub runs its own regtest node.</p>
+      </div>
+      <div class="concept">
+        <h3><small>DOCUMENTS</small>Content as a market</h3>
+        <p>Nodes hold documents, list them in their inventory, and sell or give them away. Editable documents are contracts: each version is a signed revision, and older versions stay shareable and purchasable.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 04 SETUP -->
+<section id="setup">
+  <div class="wrap">
+    <div class="num">04 / LOCAL SETUP</div>
+    <h2>Clone everything next to each other</h2>
+    <p class="sub">The link scripts expect sibling folders in your home directory. Use these folder names and the scripts work without any configuration.</p>
+
+    <div class="callout">
+      <p><strong>Toolchain:</strong> Node.js <code>26.13.0</code> (<code>nvm use</code> reads each repo's <code>.nvmrc</code>) and npm 12. Fabric packages are pinned to Git branches, so install with <code>--allow-git=all</code> (each repo's <code>.npmrc</code> already sets it).</p>
+    </div>
+
+<pre><code><span class="c"># Fork each repo you plan to change on GitHub first; clone your fork as origin.</span>
+cd ~
+git clone https://github.com/FabricLabs/fabric.git
+git clone https://github.com/FabricLabs/fabric-http.git              fabric-http
+git clone https://github.com/FabricLabs/fabric-discord.git           fabric-discord
+git clone https://github.com/FabricLabs/hub.fabric.pub.git           hub.fabric.pub
+git clone https://github.com/FabricLabs/fabric-browser-extension.git fabric-browser-extension
+git clone https://github.com/GoonCitizen/star-citizen-live.git       star-citizen-live
+git clone https://github.com/GoonCitizen/goon.vc.git                 goon.vc</code></pre>
+
+    <p>Keep the default folder names: the link scripts look for sibling folders. If your layout differs, every script respects <code>FABRIC_CORE</code>, <code>FABRIC_HTTP</code>, <code>FABRIC_HUB</code> and <code>FABRIC_DISCORD</code>.</p>
+
+    <h3>Working from a fork</h3>
+<pre><code>cd ~/hub.fabric.pub
+git remote rename origin upstream
+git remote add origin git@github.com:&lt;you&gt;/hub.fabric.pub.git
+git fetch upstream
+git switch -c fix/peer-list-sort upstream/&lt;current branch&gt;</code></pre>
+    <p>Ask in Discord which branch is current before you start. Fabric pins move between feature branches during the RC, and every downstream <code>package.json</code> should pin the same ref for a given package.</p>
+  </div>
+</section>
+
+<!-- 05 NPM LINK -->
+<section id="link">
+  <div class="wrap">
+    <div class="num">05 / NPM LINK</div>
+    <h2>Run the whole stack from your own code</h2>
+    <p class="sub">By default each repo installs its Fabric dependencies from GitHub. That works, but it means a fix in core takes a push, a merge, and a reinstall before Hub or GoonCitizen sees it. With <code>npm link</code>, each project imports your local checkout instead, and an edit in <code>~/fabric</code> shows up on the next restart.</p>
+
+    <div class="two">
+      <div>
+        <h3>Without links</h3>
+        <ul class="tight">
+          <li><code>node_modules/@fabric/core</code> is a snapshot of a Git branch</li>
+          <li>Upstream changes need <code>git push</code>, then <code>npm run report:install</code> downstream</li>
+          <li>Fine for working on one repo by itself</li>
+        </ul>
+      </div>
+      <div>
+        <h3>With links</h3>
+        <ul class="tight">
+          <li><code>node_modules/@fabric/core</code> → symlink to <code>~/fabric</code></li>
+          <li>Edit core, restart Hub, and the change is live</li>
+          <li>Each repo is still its own Git tree, so each fix becomes its own PR</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>Link top-down, once</h3>
+<pre><code><span class="c"># 1. core: register it globally</span>
+cd ~/fabric && npm i && npm link
+
+<span class="c"># 2. http: consume local core, then register itself</span>
+cd ~/fabric-http && npm i && npm link @fabric/core && npm link
+
+<span class="c"># 3. hub: one script wires core + http (and repairs nested copies)</span>
+cd ~/hub.fabric.pub && npm i && npm run link:fabric
+
+<span class="c"># 4. passport: plain npm link</span>
+cd ~/fabric-browser-extension && npm i && npm link @fabric/core @fabric/http
+
+<span class="c"># 5. GoonCitizen: links core, http and hub from the sibling folders</span>
+cd ~/star-citizen-live && npm i && npm run link:fabric
+
+<span class="c"># 6. goon.vc: per-package link scripts</span>
+cd ~/goon.vc && npm i && npm run link:http
+npm run link:discord      <span class="c"># optional</span>
+npm run link:gooncitizen  <span class="c"># optional: ../star-citizen-live as @rsi/star-citizen</span></code></pre>
+
+    <div class="tablewrap"><table>
+      <tr><th>Repo</th><th>Link command</th><th>What it links</th></tr>
+      <tr><td>hub.fabric.pub</td><td><code>npm run link:fabric</code></td><td>core, http (<code>FABRIC_CORE</code>, <code>FABRIC_HTTP</code>)</td></tr>
+      <tr><td>star-citizen-live</td><td><code>npm run link:fabric</code></td><td>core, http, hub (<code>FABRIC_CORE</code>, <code>FABRIC_HTTP</code>, <code>FABRIC_HUB</code>)</td></tr>
+      <tr><td>goon.vc</td><td><code>npm run link:http</code> · <code>link:discord</code> · <code>link:doorman</code> · <code>link:gooncitizen</code></td><td>one package each, from <code>../&lt;repo&gt;</code></td></tr>
+      <tr><td>fabric-http, fabric-browser-extension</td><td><code>npm link @fabric/core …</code></td><td>whatever you name</td></tr>
+    </table></div>
+
+    <div class="callout">
+      <p><strong>Links don't survive installs.</strong> A bare <code>npm install</code> or <code>npm run report:install</code> replaces symlinks with Git copies. Run the link step again afterward. If Hub's <code>npm run desktop</code> fails its preflight with a missing <code>@fabric/core/types/…</code> module, that's usually the cause, and the error message tells you to relink.</p>
+    </div>
+
+    <h3>Check what you're actually running</h3>
+<pre><code>ls -l ~/hub.fabric.pub/node_modules/@fabric/          <span class="c"># → arrows mean linked</span>
+grep -h '"@fabric/' ~/{fabric-http,fabric-discord,hub.fabric.pub,fabric-browser-extension,star-citizen-live}/package.json | sort | uniq -c</code></pre>
+    <p>The second command shows the Git pins. One ref per package across every repo is the goal; anything else is drift to fix before you rely on behavior across repos.</p>
+  </div>
+</section>
+
+<!-- 06 LOOP -->
+<section id="loop">
+  <div class="wrap">
+    <div class="num">06 / THE LOOP</div>
+    <h2>From a bug to a merged PR</h2>
+    <ol class="steps">
+      <li><strong>Find the lowest owner.</strong>A GoonCitizen bug may really be a Peer bug. Fix it in the lowest package that owns the problem, not with a patched copy downstream.</li>
+      <li><strong>Edit with links on.</strong>Change <code>~/fabric</code>, restart the app you're testing (Hub, GoonCitizen, goon.vc), and confirm the fix where you first saw the bug.</li>
+      <li><strong>Test top-down, one at a time.</strong>Run each touched repo's gate in graph order: core → http → discord → hub → passport → star-citizen. Run <code>npm run ci</code> where it's defined, otherwise <code>npm test</code>. Never run two installs or test suites at once: they share ports (8080, 7777, 20444, 29500) and <code>stores/</code>.</li>
+      <li><strong>One PR per repo.</strong>Push a branch to your fork in each repo you changed and open a PR against upstream. Link the downstream PR to the upstream one ("needs FabricLabs/fabric#…").</li>
+      <li><strong>Upstream lands first.</strong>After the core PR merges, downstream repos pick it up with a fresh <code>npm run report:install</code> (it writes <code>reports/install.log</code>; read it). Then the downstream PR can merge.</li>
+    </ol>
+
+    <div class="callout ok">
+      <p><strong>Honest reports beat speculative architecture.</strong> You don't need to be a professional engineer. A reproducible issue from a real install (the log lines, the version, what you clicked) is a real contribution. Each repo's <code>AGENTS.md</code> describes what actually runs today; start there before proposing redesigns.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 07 DESKTOP -->
+<section id="desktop">
+  <div class="wrap">
+    <div class="num">07 / DESKTOP APPS</div>
+    <h2>Hub and GoonCitizen on the desktop</h2>
+    <p class="sub">Both products ship as Electron apps with installers, so people can run a Fabric node without a terminal. You build both from source the same way.</p>
+
+    <div class="two">
+      <div class="card">
+        <span class="tag app">Hub</span>
+        <h3>Node management for everyone</h3>
+        <ul>
+          <li>First launch runs a setup wizard: node name, Bitcoin network and pruning, optional Lightning, optional Tor</li>
+          <li>Downloads pinned <strong>Bitcoin Core</strong> (and Core Lightning) for you</li>
+          <li>Tray icon: run at startup, status, native prompts for Passport sign requests</li>
+          <li>Admin token kept in the OS secure store; data under the app's userData folder</li>
+        </ul>
+<pre><code>npm run desktop            <span class="c"># build UI + launch Electron</span>
+npm run build:desktop      <span class="c"># installers for this OS</span>
+npm run build:installers   <span class="c"># mac + win + linux</span>
+npm run reset:stores       <span class="c"># wipe to first-run</span></code></pre>
+        <div class="repo">Installers are copied to <code>assets/downloads/</code> and listed at <code>/downloads</code> on any Hub.</div>
+      </div>
+      <div class="card">
+        <span class="tag app">GoonCitizen</span>
+        <h3>The org and player node</h3>
+        <ul>
+          <li>Reads your Star Citizen <code>Game.log</code> as you play (LiveRelay)</li>
+          <li>Sign in with Passport; use your Hub as a linked signer</li>
+          <li>Federation Groups for orgs, signed chat, mission register</li>
+          <li>Desktop plus an Android sideload build</li>
+        </ul>
+<pre><code>npm run desktop:dev        <span class="c"># dev shell</span>
+npm run desktop            <span class="c"># run like packaged</span>
+npm run build:desktop      <span class="c"># installers for this OS</span>
+npm run build:installers   <span class="c"># win + linux + mac</span></code></pre>
+        <div class="repo">Community builds are listed under goon.vc <code>/downloads/gooncitizen</code>. See <code>ELECTRON_BUILD.md</code>.</div>
+      </div>
+    </div>
+
+    <p style="margin-top:22px">Hub is the <strong>operator rendezvous</strong>. GoonCitizen is the <strong>player and org node</strong>. They're separate apps on the same mesh. GoonCitizen uses core's <code>Peer</code> and <code>Store</code> directly and only talks to a Hub for Bitcoin and Beacon. If you're building a third app, start from GoonCitizen's <code>docs/APPLICATION.md</code>, not by subclassing Hub.</p>
+  </div>
+</section>
+
+<!-- 08 RULES -->
+<section id="rules">
+  <div class="wrap">
+    <div class="num">08 / RULES OF THE ROAD</div>
+    <h2>Short list, strictly kept</h2>
+    <ul class="tight">
+      <li><strong>No upward edges.</strong> Core never requires http; http never requires hub. A new import that points up the graph is a design error.</li>
+      <li><strong>Fix it upstream.</strong> Don't patch a copy of an upstream module in a downstream repo.</li>
+      <li><strong>Pins are Git refs</strong> (<code>FabricLabs/&lt;repo&gt;#&lt;branch&gt;</code>), and they should match across repos.</li>
+      <li><strong>One install or test run at a time</strong> across the whole ecosystem, top down. If an upstream step fails, stop and fix it there before going on.</li>
+      <li><strong>CommonJS</strong> with <code>'use strict';</code>. Keep the existing log prefixes (<code>[HUB]</code>, <code>[BRIDGE]</code>, …).</li>
+      <li><strong>Never commit secrets:</strong> <code>.env</code>, seeds, xprvs, <code>stores/</code>, <code>assets/config.local.js</code>, extension <code>.pem</code> files. An org node's key is its multi-sig seat, so back up <code>stores/fabric</code>.</li>
+      <li><strong>Mainnet is opt-in.</strong> Develop on regtest (Hub's managed node uses RPC <code>20444</code>). Coinjoin and the local faucet refuse mainnet on purpose.</li>
+      <li><strong>Don't expand RC scope</strong> (new payment rails, big UI redesigns) without the owner's go-ahead. Ideas go in <code>BACKLOG.md</code> or an issue.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 09 NEXT -->
+<section id="next">
+  <div class="wrap">
+    <div class="num">09 / READ NEXT</div>
+    <h2>Where to go from here</h2>
+    <div class="tablewrap"><table>
+      <tr><th>If you want to…</th><th>Open</th></tr>
+      <tr><td>Understand the protocol</td><td>core <code>README.md</code>, <code>PUBLIC_API.md</code>, <code>PROTOCOL.md</code>, <code>docs/PASSPORT.md</code></td></tr>
+      <tr><td>Work on Hub</td><td>hub.fabric.pub <code>AGENTS.md</code>, <code>docs/DESKTOP.md</code>, <code>docs/LOCAL_CLI_TESTING.md</code>, <code>docs/agents/</code></td></tr>
+      <tr><td>Work on Passport</td><td>fabric-browser-extension <code>README.md</code> (Quick Start, test harness), <code>SECURITY.md</code></td></tr>
+      <tr><td>Contribute to GoonCitizen</td><td>star-citizen-live <code>DEVELOPERS.md</code> → <code>AGENTS.md</code> §3–§4 → <code>PROGRESS.md</code> → <code>DECISIONS.md</code></td></tr>
+      <tr><td>Build your own Fabric app</td><td>star-citizen-live <code>docs/APPLICATION.md</code></td></tr>
+      <tr><td>Run an org hub for your org</td><td>goon.vc <code>DEVELOPERS.md</code> ("For other organizations"), <code>DEPLOY.md</code></td></tr>
+      <tr><td>Know the shared process</td><td><code>docs/agents/DEPENDENCY_GRAPH.md</code>, <code>DEVELOPMENT_PROCESS.md</code>, <code>API_CONSOLIDATION.md</code> (identical in every repo)</td></tr>
+    </table></div>
+    <p>Fork it, paint it your colors, and run your own node. A node that speaks Fabric is on the Fabric Network, including next to people you compete with. We need compatible peers more than we need allegiance.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div>G00N SQUAD · PERMAFLEET · Fabric Labs. All projects MIT licensed.</div>
+    <div><a href="/">goon.vc</a> · <a href="https://hub.fabric.pub">hub.fabric.pub</a> · <a href="https://github.com/FabricLabs">FabricLabs</a> · <a href="https://github.com/GoonCitizen">GoonCitizen</a></div>
+  </div>
+</footer>
+</body>
+</html>

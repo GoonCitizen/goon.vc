@@ -1,6 +1,9 @@
 'use strict';
 
 const fs = require('fs');
+const http = require('http');
+const https = require('https');
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const path = require('path');
 const Store = require('@fabric/core/types/store');
 const startStore = require('../functions/startStore');
@@ -51,9 +54,13 @@ function readJson (file) {
  * `FederationVote` with the org's validator key, carrying those officer
  * frames as `endorsements`. An officer's vote is also their advisory member
  * vote. Officers see each other's votes on their org; everyone else sees
- * the org's vote and how many officers it takes. An org that holds its own
- * signing key posts frames it signed itself to `POST …/messages`. An org
- * with neither has no officers on record and doesn't vote until it has some.
+ * the org's vote and how many officers it takes. An org that lists its own
+ * `pubkey` beside its officers is signed by the node that holds that Fabric
+ * key (`settings.org`); the alliance frame has no endorsements, and this node
+ * posts it to `settings.federationOrigin` when `settings.votes` is on. An org
+ * that holds its own signing key and no officers posts frames it signed
+ * itself to `POST …/messages`. An org with neither has no officers on record
+ * and doesn't vote until it has some.
  *
  * Every org frame is verified, stored, and served, so anyone can recount;
  * each org's latest vote counts, and a proposal passes once a majority of
@@ -80,6 +87,10 @@ class Alliance {
    * @param {Object} [settings.members] goon.vc {@link Members}: who is signed in.
    * @param {Array<{ id: string, name?: string }>|Function} [settings.discordGuilds] Servers the bot is in (`Events#list` `guilds`), or a function returning them.
    * @param {Function} [settings.publish] `(frameHex) => void`, puts accepted frames on the Fabric network.
+   * @param {string} [settings.org] Roster symbol whose seat this node's Fabric key is.
+   * @param {boolean} [settings.federations] Sign that seat with this node's Fabric key.
+   * @param {boolean} [settings.votes] POST those frames to `federationOrigin`.
+   * @param {string} [settings.federationOrigin] Public federation origin (`https://goon.vc`).
    * @param {Object} [settings.bridge] `{ name, origin, platforms }` of this Bridge.
    * @param {Function} [settings.now] Clock, injected for tests.
    */
@@ -148,11 +159,13 @@ class Alliance {
     }
     try {
       this.roster = federation.parseRoster(readJson(this.settings.file));
-      const validators = federation.validatorsFor(this.roster, this._xprv);
+      const seat = this._seat();
+      const validators = federation.validatorsFor(this.roster, this._xprv, seat);
       const descriptor = federation.allianceDescriptor(this.roster, validators);
       this.current = await this._remember(descriptor, validators);
       await this._indexOrgFederations(this.current);
       await this._rememberOfficers();
+      this._noteSeat(seat);
       this.emit('log', 'GOON.VC', `${this.roster.name} federation ${this.current.id} (${descriptor.threshold} of ${descriptor.validators.length} orgs)`);
     } catch (error) {
       this.error = error.message;
@@ -267,6 +280,30 @@ class Alliance {
         const signer = federation.officerKey(this._xprv, account).pubkey.slice(2);
         if (!(await this.store.get(`/officer-key/${signer}`))) await this.store.set(`/officer-key/${signer}`, { account });
       }
+    }
+  }
+
+  /** This node's Fabric key, when it is the alliance seat for `settings.org`. */
+  _seat () {
+    if (this.settings.federations !== true || !this.settings.org || !this._xprv) return null;
+    return { symbol: String(this.settings.org).toUpperCase(), key: federation.fabricNodeKey(this._xprv) };
+  }
+
+  /** Say when the configured org cannot yet sign a seat the public federation will count. */
+  _noteSeat (seat) {
+    if (this.settings.federations !== true || !this.settings.org || !seat || !seat.key) return;
+    const symbol = seat.symbol;
+    const org = this.roster.organizations.find((row) => row.symbol === symbol);
+    if (!org) {
+      this.emit('error', 'GOON.VC', `GOON_ORG ${symbol} is not on the alliance roster.`);
+      return;
+    }
+    if (!org.pubkey) {
+      this.emit('log', 'GOON.VC', `${symbol} has no pubkey on the roster. List ${seat.key.pubkey} before this node's votes count on the public federation.`);
+      return;
+    }
+    if (org.pubkey !== seat.key.pubkey) {
+      this.emit('error', 'GOON.VC', `${symbol}'s roster pubkey does not match this node (${seat.key.pubkey}).`);
     }
   }
 
@@ -550,13 +587,21 @@ class Alliance {
   _officerOrgs (record) {
     const out = {};
     for (const org of record.organizations) {
-      if (org.federation) out[org.pubkey.slice(2)] = { symbol: org.symbol, descriptor: org.federation.descriptor };
+      if (!org.federation || org.custody === 'own') continue;
+      out[org.pubkey.slice(2)] = { symbol: org.symbol, descriptor: org.federation.descriptor };
     }
     return out;
   }
 
   /** goon.vc's key for an org entry of a federation record. */
   _orgKey (entry) {
+    if (entry.custody === 'own') {
+      const seat = this._seat();
+      if (!seat || seat.symbol !== entry.symbol || !seat.key || seat.key.pubkey !== entry.pubkey) {
+        throw fail(409, `${entry.symbol} signs with its own key, which this node does not hold.`);
+      }
+      return seat.key;
+    }
     const key = this._xprv ? federation.orgKey(this._xprv, entry.symbol, entry.federation ? entry.federation.id : undefined) : null;
     if (!key || key.pubkey !== entry.pubkey) throw fail(409, `goon.vc can no longer sign for ${entry.symbol} in this federation.`);
     return key;
@@ -680,16 +725,18 @@ class Alliance {
     }
     const key = this._orgKey(entry);
     const by = await this._officerName(signer);
+    const own = entry.custody === 'own';
     if (body.type === federation.MESSAGE_TYPES.proposal) {
-      const outer = federation.proposalBody(record.id, {
+      const outer = federation.proposalBody(record.id, Object.assign({
         title: body.title,
         summary: body.summary,
         proposer: key.pubkey,
         createdAt: body.createdAt,
-        closesAt: body.closesAt,
+        closesAt: body.closesAt
+      }, own ? {} : {
         orgFederationId: entry.federation.id,
         endorsements: [frame]
-      });
+      }));
       return this._ingest(federation.signFrame(outer, key).frame, { by }, viewer);
     }
     const proposal = await this.store.get(`/proposal/${String(body.proposalId).toLowerCase()}`);
@@ -716,13 +763,14 @@ class Alliance {
     const backers = Array.from(latest.values()).filter((row) => row.choice === decided);
     const prior = this._latestVote(proposal, orgSigner);
     const castAt = Math.max(now, prior ? Date.parse(prior.castAt) + 1 : 0);
-    const outer = federation.voteBody(record.id, {
+    const outer = federation.voteBody(record.id, Object.assign({
       proposalId: proposal.id,
       choice: decided,
-      castAt: this._iso(castAt),
+      castAt: this._iso(castAt)
+    }, own ? {} : {
       orgFederationId: entry.federation.id,
       endorsements: backers.map((row) => row.frame)
-    });
+    }));
     await this._ingest(federation.signFrame(outer, key).frame, { by: backers.map((row) => row.by).join(', ') });
     return served(await this.store.get(`/proposal/${proposal.id}`));
   }
@@ -912,12 +960,69 @@ class Alliance {
   }
 
   _publish (frame) {
-    if (typeof this.settings.publish !== 'function') return;
-    try {
-      this.settings.publish(frame);
-    } catch (error) {
-      this.emit('error', 'GOON.VC', `could not publish alliance frame: ${error.message}`);
+    if (typeof this.settings.publish === 'function') {
+      try {
+        this.settings.publish(frame);
+      } catch (error) {
+        this.emit('error', 'GOON.VC', `could not publish alliance frame: ${error.message}`);
+      }
     }
+    this._postPublic(frame);
+  }
+
+  /**
+   * POST a frame this node signed with its Fabric key to the public federation.
+   * A refusal is logged; the local vote still stands.
+   * @param {string} frame
+   */
+  _postPublic (frame) {
+    if (this.settings.votes !== true || !this.settings.federationOrigin || !this._xprv) return;
+    const seat = this._seat();
+    if (!seat || !seat.key) return;
+    let opened;
+    try {
+      opened = federation.openFrame(frame);
+    } catch (_) {
+      return;
+    }
+    if (opened.signer !== seat.key.pubkey.slice(2)) return;
+    let url;
+    try {
+      url = new URL('/services/alliance/messages', this.settings.federationOrigin);
+    } catch (_) {
+      return;
+    }
+    // Signed frames are public, but a plaintext hop lets anyone on the path
+    // drop this org's vote unseen. HTTPS, or loopback for local runs.
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname))) {
+      this.emit('error', 'GOON.VC', `GOON_FEDERATION_ORIGIN must be https (got ${url.origin}); ${seat.symbol}'s frame was not posted.`);
+      return;
+    }
+    const body = JSON.stringify({ frame: String(frame).toLowerCase() });
+    const lib = url.protocol === 'https:' ? https : http;
+    const req = lib.request(url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(body)
+      }
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => {
+        if (res.statusCode >= 200 && res.statusCode < 300) return;
+        let error = '';
+        try {
+          error = JSON.parse(Buffer.concat(chunks).toString('utf8')).error || '';
+        } catch (_) { /* the status is enough */ }
+        this.emit('error', 'GOON.VC', `public federation refused ${seat.symbol}'s frame (${res.statusCode})${error ? `: ${error}` : ''}`);
+      });
+    });
+    req.setTimeout(10000, () => req.destroy());
+    req.on('error', (error) => {
+      this.emit('error', 'GOON.VC', `could not post ${seat.symbol}'s frame to the public federation: ${error.message}`);
+    });
+    req.end(body);
   }
 
   /** Each member's latest vote, and the counts. */
@@ -980,6 +1085,25 @@ class Alliance {
     const members = await this._memberCounts(proposal);
     const mine = memberId ? members.latest.get(memberId) : null;
     const counts = Array.from(members.latest.values());
+    const memberVotes = [];
+    for (const vote of counts) {
+      const row = {
+        choice: vote.choice,
+        castAt: vote.castAt,
+        platform: vote.platform,
+        signer: vote.signer,
+        bridge: vote.bridge,
+        id: vote.frameId,
+        frame: vote.frame
+      };
+      const voter = vote.member ? await this._member(vote.member) : null;
+      const orgs = this._representing(new Set(((voter && voter.accounts) || []).map((account) => account.key)));
+      if (voter && voter.displayName && orgs.length) {
+        row.name = voter.displayName;
+        row.orgs = orgs.map((org) => ({ symbol: org.symbol, name: org.name }));
+      }
+      memberVotes.push(row);
+    }
     const bridges = [];
     for (const bid of new Set(counts.map((vote) => vote.bridge).filter((bid) => bid && (!this.bridge || bid !== this.bridge.id)))) {
       const descriptor = await this.store.get(`/bridge/${bid}`);
@@ -1007,6 +1131,10 @@ class Alliance {
             Object.assign(view.officers, { yes: officers.yes, no: officers.no, abstain: officers.abstain, waiting: officers.waiting });
           }
         }
+        const advisors = memberVotes
+          .filter((vote) => (vote.orgs || []).some((named) => named.symbol === org.symbol))
+          .map((vote) => ({ name: vote.name, choice: vote.choice, castAt: vote.castAt }));
+        if (advisors.length) view.advisors = advisors;
         return view;
       }),
       votes: proposal.votes.map((vote) => {
@@ -1031,15 +1159,7 @@ class Alliance {
         id: vote.frameId,
         frame: vote.frame
       })),
-      memberVotes: counts.map((vote) => ({
-        choice: vote.choice,
-        castAt: vote.castAt,
-        platform: vote.platform,
-        signer: vote.signer,
-        bridge: vote.bridge,
-        id: vote.frameId,
-        frame: vote.frame
-      })),
+      memberVotes,
       bridge: this._bridgeView(),
       bridges,
       you: {

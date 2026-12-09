@@ -26,7 +26,7 @@
  */
 
 const fs = require('fs');
-const { deriveAccount, normalizeAccountNetwork } = require('@fabric/core/functions/accountKeys');
+const { deriveAccount, normalizeAccountNetwork } = require('@fabric/core/types/key').Accounts;
 const Federation = require('@fabric/core/types/federation');
 const { signFrame } = require('../functions/fabricFederation');
 

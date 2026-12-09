@@ -50,8 +50,10 @@ function hostOf (address) {
  * accepts them while this relay's key (`pubkey`, logged on start and served at
  * `GET /services/fabric`) is a member of that group. The key is dedicated to
  * goon.vc: `xprv` (GOON_FABRIC_XPRV), else one generated once and kept in the
- * Store. The Peer only dials out (no listen); messages ride the existing
- * operations gateway client, which needs the Message Content intent for this.
+ * Store. PERMAFLEET Public only dials out. Org mode (`node: true`) also
+ * listens, even with no Discord group. Discord shares still need a group and
+ * ride the existing operations gateway client, which needs the Message
+ * Content intent for this.
  */
 class FabricRelay {
   /**
@@ -62,7 +64,8 @@ class FabricRelay {
    * @param {string} [settings.group] GoonCitizen Federation group id.
    * @param {string} [settings.contract] That group's contract id (default: the GoonCitizen namespace).
    * @param {string} [settings.guildId] Only this Discord server's public channels are relayed.
-   * @param {boolean} [settings.relay] false turns relaying off.
+   * @param {boolean} [settings.relay] false turns Discord relaying off.
+   * @param {boolean} [settings.node] true listens as a Fabric node (`port`, `interface`).
    * @param {Object} [settings.operations] Operations service owning the gateway client.
    * @param {number} [settings.flushMs] New messages go out at most this often.
    * @param {number} [settings.shareMs] Catalog + recent messages are re-shared this often for peers that joined later.
@@ -80,6 +83,9 @@ class FabricRelay {
       contract: null,
       guildId: null,
       relay: true,
+      node: false,
+      port: 7777,
+      interface: null,
       operations: null,
       flushMs: 15000,
       shareMs: 30 * 60 * 1000,
@@ -177,28 +183,47 @@ class FabricRelay {
     await startStore(this.store);
     this._xprv = this.settings.xprv || await this._storedKey();
     this.pubkey = new Identity({ xprv: this._xprv, network: NETWORK }).fabricKey.pubkey;
-    if (!this.enabled) {
+    const listen = this.settings.node === true;
+    if (!this.enabled && !listen) {
       const why = this.settings.relay === false ? 'off' : 'no Fabric group configured';
       this.emit('log', 'GOON.VC', `Fabric relay ${why}; relay key ${this.pubkey}`);
       return this;
     }
 
+    const peers = [].concat(this.settings.peers || []);
     const Peer = this.settings.Peer || require('@fabric/core/types/peer');
-    this.peer = new Peer({
-      listen: false,
-      peers: [].concat(this.settings.peers || []),
+    const port = Number(this.settings.port) || 7777;
+    this.peer = new Peer(Object.assign({
+      listen,
+      peers,
       peersDb: null,
       reconnectToKnownPeers: false,
       upnp: false,
       network: NETWORK,
       key: { xprv: this._xprv }
-    });
+    }, listen ? {
+      port,
+      interface: this.settings.interface || '0.0.0.0',
+      listenPortAttempts: 1
+    } : {}));
     this.peer.on('error', (error) => this.emit('error', 'fabric relay peer', errorMessage(error)));
     this.peer.on('warning', () => {});
     this.peer.on('connections:open', () => this._scheduleShare());
-    await this.peer.start();
-    this.emit('log', 'GOON.VC', `Fabric relay key ${this.pubkey} → group ${this.settings.group} via ${[].concat(this.settings.peers).join(', ')}`);
+    try {
+      await this.peer.start();
+    } catch (error) {
+      if (listen) {
+        this.emit('error', 'GOON.VC', `Fabric port ${port} is not listening (${errorMessage(error)}). Set FABRIC_PORT to a free port.`);
+      }
+      throw error;
+    }
+    if (listen) {
+      const bound = (this.peer.settings && this.peer.settings.port) || port;
+      this.emit('log', 'GOON.VC', `Fabric node ${this.pubkey} listening on ${this.settings.interface || '0.0.0.0'}:${bound} via ${peers.join(', ') || 'no seeds'}`);
+    }
+    if (!this.enabled) return this;
 
+    this.emit('log', 'GOON.VC', `Fabric relay key ${this.pubkey} → group ${this.settings.group} via ${peers.join(', ')}`);
     this._every(this.settings.flushMs, () => this._flush());
     this._every(this.settings.shareMs, () => this._shareAll());
     this._every(this.settings.reconnectMs, () => this._reconnect());
@@ -423,19 +448,24 @@ class FabricRelay {
   }
 
   /**
-   * Public status: relay key, group, seeds, counts — never message content.
+   * Public status: relay key, group, seeds, counts. Never message content
+   * or the Discord guild id.
    * @returns {Object}
    */
   status () {
     const open = this.peer ? Object.keys(this.peer.connections || {}).map(hostOf) : [];
-    let status = this.connected ? 'connected' : 'connecting';
-    if (!this.enabled) status = this.settings.relay === false ? 'disabled' : 'unconfigured';
+    let status = this.connected ? 'connected' : (this.settings.node === true ? 'listening' : 'connecting');
+    if (!this.peer) {
+      if (this.settings.node === true) status = 'stopped';
+      else status = this.settings.relay === false ? 'disabled' : 'unconfigured';
+    }
     return {
       status,
       pubkey: this.pubkey,
+      listen: this.settings.node === true,
+      port: this.settings.node === true ? ((this.peer && this.peer.settings && this.peer.settings.port) || this.settings.port || 7777) : null,
       group: this.settings.group || null,
       contract: this.enabled ? this.contract : null,
-      guildId: this.settings.guildId || null,
       peers: [].concat(this.settings.peers || []).map((address) => ({ address, connected: open.includes(hostOf(address)) })),
       channels: this.channelCount,
       pending: this.pending.size,

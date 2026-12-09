@@ -66,10 +66,18 @@ describe('organizations', function () {
     assert.ok(index.includes('data-org-discord="AIMOS"'));
     assert.ok(page.includes('data-org-discord="AIMOS"'));
     assert.ok(!index.includes('id="red-army"'), 'RED ARMY teaser only when the path is set');
-    const withArmy = Organizations.render(Object.assign({ heading: 'ORGS', intro: '', organizations: [org], redArmyPath: '/red-army' }, props));
+    const withArmy = Organizations.render(Object.assign({ heading: 'ORGS', intro: '', organizations: [org], redArmyPath: '/operations/red-army' }, props));
     assert.ok(withArmy.includes('id="red-army"'));
     assert.ok(withArmy.includes('data-red-army="teaser"'));
     assert.ok(withArmy.includes('Friends of the alliance. Not yet members, but those who enjoy the fight. Blood for the blood god.'));
-    assert.ok(withArmy.includes('href="/red-army">RED ARMY roster'));
+    assert.ok(withArmy.includes('href="/operations/red-army">RED ARMY roster'));
+  });
+  it('keeps hand-curated invites when a refresh finds none on the RSI page', function () {
+    const { keepCuratedLinks } = require('../scripts/organizations');
+    const kept = { symbol: 'TRDE', links: [{ label: 'Discord', href: 'https://discord.gg/GGMQYSf5S7' }] };
+    const fresh = keepCuratedLinks({ symbol: 'TRDE', links: [] }, kept);
+    assert.deepStrictEqual(fresh.links, kept.links);
+    const twice = keepCuratedLinks({ symbol: 'TRDE', links: [{ label: 'Discord', href: 'https://discord.gg/ggmqysf5s7' }] }, kept);
+    assert.strictEqual(twice.links.length, 1);
   });
 });

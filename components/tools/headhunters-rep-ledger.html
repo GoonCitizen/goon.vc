@@ -1,0 +1,146 @@
+<div class="hh">
+<header>
+  <div class="in">
+    <div>
+      <p class="page-back"><a href="/resources">&larr; Resources</a></p>
+      <div class="eyebrow">Pyro · Headhunters · Alpha 4.10.1 mission data</div>
+      <h1>Headhunters Rep Ledger</h1>
+    </div>
+    <div class="sub">Solo-viable contracts by rank and difficulty. Goal marker: Sr. Contractor (5,800) for the gold contracts.</div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <section class="track">
+    <div class="panel">
+      <h2>Where you are</h2>
+      <div class="repin">
+        <label for="hh-rep">Current Headhunters rep</label>
+        <input id="hh-rep" type="number" inputmode="numeric" min="0" max="99999" step="1" value="0">
+      </div>
+      <div class="rankline">
+        <div>Rank <b id="hh-rankName">Neutral</b></div>
+        <div>To next rank <span class="mono" id="hh-toNext">800</span></div>
+        <div>To Sr. Contractor <span class="mono" id="hh-toSr">5,800</span></div>
+      </div>
+      <div class="bar" id="hh-bar"><div class="fill" id="hh-fill"></div></div>
+      <div class="ticklabels" id="hh-ticks"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Fastest loop from here, by playstyle</h2>
+      <div class="loops" id="hh-loops"></div>
+    </div>
+  </section>
+
+  <section class="filters" id="hh-filters">
+    <div class="frow">
+      <span class="lab">Rank</span>
+      <button class="chip on" data-k="r" data-v="0">Neutral</button>
+      <button class="chip on" data-k="r" data-v="1">Jr. Contractor</button>
+      <button class="chip on" data-k="r" data-v="2">Contractor</button>
+      <button class="chip on" data-k="r" data-v="3">Sr. Contractor</button>
+      <button class="chip" data-k="r" data-v="4">Veteran</button>
+      <button class="chip" data-k="r" data-v="5">Head</button>
+      <button class="chip" data-k="r" data-v="6">Elite</button>
+    </div>
+    <div class="frow">
+      <span class="lab">Difficulty</span>
+      <button class="chip d on" data-k="d" data-v="Trivial">Trivial</button>
+      <button class="chip d on" data-k="d" data-v="Easy">Easy</button>
+      <button class="chip d on" data-k="d" data-v="Medium">Medium</button>
+      <button class="chip d on" data-k="d" data-v="Hard">Hard</button>
+      <button class="chip d" data-k="d" data-v="Group">Group</button>
+    </div>
+    <div class="frow">
+      <span class="lab">Type</span>
+      <button class="chip on" data-k="ty" data-v="Ship">Ship combat</button>
+      <button class="chip on" data-k="ty" data-v="Ship+Cargo">Ship + cargo pickup</button>
+      <button class="chip on" data-k="ty" data-v="Bomb">Bombing run</button>
+      <button class="chip on" data-k="ty" data-v="FPS">On foot</button>
+      <button class="chip on" data-k="ty" data-v="Sabotage">Sabotage</button>
+      <button class="chip on" data-k="ty" data-v="Haul">Hauling / mining</button>
+    </div>
+    <div class="frow">
+      <span class="lab">System</span>
+      <button class="chip on" data-k="sys" data-v="Pyro">Pyro</button>
+      <button class="chip on" data-k="sys" data-v="Stanton">Stanton</button>
+      <button class="chip on" data-k="sys" data-v="Nyx">Nyx</button>
+      <span class="lab" style="margin-left:10px">Tab</span>
+      <button class="chip on" data-k="tab" data-v="V">Verified</button>
+      <button class="chip on" data-k="tab" data-v="U">Unverified</button>
+      <span class="lab" style="margin-left:10px">Region</span>
+      <button class="chip on" data-k="reg" data-v="A">A</button>
+      <button class="chip on" data-k="reg" data-v="B">B</button>
+      <button class="chip on" data-k="reg" data-v="C">C</button>
+      <button class="chip on" data-k="reg" data-v="D">D</button>
+    </div>
+    <div class="frow">
+      <input class="search" id="hh-q" type="search" placeholder="Search mission, enemy, ship…" aria-label="Search">
+      <button class="linkbtn" id="hh-unlockedOnly" aria-pressed="false">Only what I can take now</button>
+      <button class="linkbtn" id="hh-reset">Reset filters</button>
+      <span class="count" id="hh-count"></span>
+    </div>
+  </section>
+
+  <div class="legend">
+    <span><span class="pill Trivial">Trivial</span> no enemies</span>
+    <span><span class="pill Easy">Easy</span> starter fighter / ≤5 light NPCs</span>
+    <span><span class="pill Medium">Medium</span> MRT target, mixed 4–8 ships, XT troopers</span>
+    <span><span class="pill Hard">Hard</span> HRT + escorts, heavy spawn lists, 8–10 ships</span>
+    <span><span class="pill Group">Group</span> capital targets, 10+ ships, escorts</span>
+    <span>· <span class="tab V">Verified</span> / <span class="tab U">Unverified</span> = Contract Manager tab · Timer = the contract's own clock, not real time · <b>Bold-edged rows</b> = best rep-per-timer-minute in that rank</span>
+  </div>
+
+  <div class="tablewrap">
+    <table id="hh-tbl">
+      <thead>
+        <tr>
+          <th data-s="n">Mission</th>
+          <th data-s="rep" class="num">Rep</th>
+          <th data-s="t" class="num">Timer</th>
+          <th data-s="rpm" class="num">Rep / min</th>
+          <th data-s="d">Difficulty</th>
+          <th data-s="ty">Type</th>
+          <th data-s="sys">System</th>
+          <th data-s="reg">Region</th>
+          <th data-s="tab">Tab</th>
+          <th>You fight</th>
+          <th>Ship</th>
+        </tr>
+      </thead>
+      <tbody id="hh-rows"></tbody>
+    </table>
+  </div>
+
+  <details>
+    <summary>Region key — where each board appears</summary>
+    <div class="body">
+      <table class="keytable">
+        <tr><th>Region</th><th>Hubs</th><th>Planets / Lagrange</th><th>Asteroid bases (RAB) &amp; clusters</th></tr>
+        <tr><td>A</td><td>Checkmate, Patch City</td><td>Pyro I, Monox, PYR1 L1–L5, PYR2 L1/L2/L4/L5, PYR3 L3–L5</td><td>IGNITION, NOVEMBER, ALPHA, KILO, TUNG, BRAVO, ROTH, FOXTROT · NBD-102</td></tr>
+        <tr><td>B</td><td>Rat's Nest, Orbituary, Starlight Service Station</td><td>Bloom, PYR3 L1/L2/L4, PYR5 L5</td><td>ULTRA, MAT, YORK, CHARLIE, WHISKEY, GULF, BRAVO · JWY-925, BGR-560, CAJ-445</td></tr>
+        <tr><td>C</td><td>Gaslight</td><td>Pyro IV, Pyro V + Ignis, Vatra, Adir, Fairo, Fuego, Vuur, PYR5 L1/L2</td><td>DELTA, OVER, LAMDA, QUAGMIRE, SIERRA, XENO, POINT, ECHO, ZETA, VICTORY, HELIO, ROTH, FOXTROT · WDH-387, RSC-340, FSN-704, KKE-717, YKA-011, GRP-839</td></tr>
+        <tr><td>D</td><td>Ruin Station</td><td>Terminus, PYR6 L1/L2</td><td>ULTRA, MAT, COOK, LYNX, ION · EMM-567, LHB-976, HJS-232, MNK-833, DLO-486</td></tr>
+      </table>
+      <p>Two-region boards: RAB-ROTH and RAB-FOXTROT carry A + C. RAB-BRAVO carries A + B. RAB-ULTRA and RAB-MAT carry B + D.</p>
+      <p>Stanton and Nyx Headhunters contracts have no region; they post at every planet, moon and Lagrange point in that system. "All" in the Region column means system-wide.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>Notes and caveats</summary>
+    <div class="body">
+      <p><b>Resupply intros.</b> Out of Resources / Detatrine / Salvage – Small Resupply pay 2,400 while you are Neutral and 400 afterwards. Quantities are not in the data and the contracts may not be on every board. If you can hold all three intros before turning any in, that is 7,200 rep and Sr. Contractor with no combat.</p>
+      <p><b>Timers</b> are the contract's own countdown, not travel time. Cluster your work around one hub (or a two-region asteroid base) instead of chasing the top number across the system.</p>
+      <p><b>Stanton rows</b> are Unverified jobs in monitored space; shooting under a live comm array can hand you a CrimeStat. Pyro and Nyx do not care.</p>
+      <p><b>"Kill" contracts</b> (Kill Order, Kill the king) have a bug history with missing markers. Abandoning does not cost rep; failing does.</p>
+      <p><b>Ship difficulty</b> comes from the mission's spawn tables: Ship Needs Backup can spawn F8A, Scorpius, Vanguard and Ares at once even though it is Contractor rank, so it is marked Hard. Wanted / Kill Order targets can be a Carrack, M2 Hercules, Perseus or Starfarer with 2–3 fighter escorts.</p>
+      <p><b>Rep numbers</b> are the 4.10.1 game-file values as published by the Star Citizen Wiki API. Live servers can apply multipliers.</p>
+    </div>
+  </details>
+
+  <footer>Source: Star Citizen Wiki API, Headhunters missions (4.10.1-LIVE), mission availability lists and spawn tables. Your rep entry is remembered on this device only. Built by Kersa for the Squad.</footer>
+</div>
+</div>

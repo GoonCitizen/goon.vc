@@ -18,6 +18,10 @@
     return Boolean(clip && clip.media === 'image');
   }
 
+  function isAudio (clip) {
+    return Boolean(clip && clip.media === 'audio');
+  }
+
   function clockTime (ms, withSeconds = true) {
     const d = new Date(ms);
     if (isNaN(d.getTime())) return '';
@@ -55,6 +59,7 @@
     filename: 'file name',
     uploaded: 'host upload time',
     posted: 'Discord post time',
+    'discord-voice': 'voice channel',
     manual: 'set by hand',
     unknown: 'unknown'
   };
@@ -82,6 +87,8 @@
     .bar .grow { flex: 1 1 auto; }
     .bar input[name=name] { flex: 1 1 14em; font-weight: 700; min-width: 10em; }
     .bar select { max-width: 100%; }
+    .bar a.link { color: #ccc; font-size: 0.9em; }
+    .file { display: none; }
     .status { margin: 0 0 0.6em; min-height: 1.2em; }
     .stage { display: grid; gap: 0.75em; grid-template-columns: minmax(0, 3fr) minmax(14em, 2fr); margin-bottom: 0.75em; }
     @media (max-width: 760px) { .stage { grid-template-columns: 1fr; } }
@@ -111,6 +118,7 @@
     .clip.failed { background-color: #5b1f1f; }
     .clip.link { background-color: #1f3b5b; border-style: dashed; }
     .clip.still, .segment.still { background-color: #2a4a3b; background-repeat: repeat-x; border-style: dotted; }
+    .clip.audio, .segment.audio { background-color: #2a3a4a; border-style: dashed; }
     .clip.used::after { background: var(--accent); content: ''; height: 3px; left: 0; position: absolute; right: 0; top: 0; }
     .playhead { background: #ff5a5a; bottom: 0; pointer-events: none; position: absolute; top: 0; width: 2px; z-index: 3; }
     .program { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; display: flex; gap: 3px; min-height: 64px; overflow-x: auto; padding: 6px; }
@@ -127,6 +135,10 @@
     td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .progress { background: rgba(255, 255, 255, 0.12); border-radius: 3px; display: inline-block; height: 8px; vertical-align: middle; width: 8em; }
     .progress i { background: var(--accent); border-radius: 3px; display: block; height: 100%; }
+    .notice { background: rgba(124, 58, 237, 0.16); border: 1px solid var(--accent); border-radius: 6px; margin: 0 0 0.75em; padding: 0.5em 0.75em; }
+    .program-head { align-items: center; display: flex; flex-wrap: wrap; gap: 0.4em 0.6em; margin: 1em 0 0.4em; }
+    .program-head .section-title { margin: 0; }
+    .program-head .grow { flex: 1 1 auto; }
     .hidden { display: none !important; }
   `;
 
@@ -134,12 +146,17 @@
     <style>${STYLE}</style>
     <div class="wrap" tabindex="0">
       <p class="status" data-ref="status" role="status"></p>
+      <p class="notice hidden" data-ref="signInNote"></p>
       <div class="bar" data-ref="projectBar">
         <input name="name" maxlength="80" aria-label="Project name">
         <span class="muted" data-ref="revision"></span>
-        <button type="button" data-action="save">Save</button>
-        <button type="button" class="primary" data-action="render">Render</button>
+        <button type="button" data-action="save" data-ref="saveButton">Save</button>
+        <button type="button" class="primary" data-action="render" data-ref="renderButton">Render</button>
+        <select data-ref="exportSelect" aria-label="Export the timeline for another editor"><option value="">Export…</option></select>
+        <button type="button" data-action="import" data-ref="importButton" title="Replace the program with a timeline from another editor">Import…</button>
+        <a class="link" data-ref="videoLink" href="#">Video page</a>
       </div>
+      <input type="file" class="file" data-ref="importFile" accept=".otio,.edl,.xml,.fcpxml" aria-label="Timeline file">
       <div class="bar">
         <label>Session <select data-ref="session" aria-label="Recording session"></select></label>
         <span class="grow"></span>
@@ -164,7 +181,12 @@
       </div>
       <div class="timeline" data-ref="timeline"><div class="timeline-inner" data-ref="timelineInner"></div></div>
       <div data-ref="programSection">
-        <h3 class="section-title">Program <span class="muted" data-ref="programInfo"></span></h3>
+        <div class="program-head">
+          <h3 class="section-title">Program <span class="muted" data-ref="programInfo"></span></h3>
+          <span class="grow"></span>
+          <button type="button" data-action="add-all" data-ref="addAll" title="Add every clip in this session that isn't in the program yet, in recording order">Add All</button>
+          <button type="button" data-action="remove-all" data-ref="removeAll" title="Take every segment out of the program">Remove All</button>
+        </div>
         <div class="program" data-ref="program"></div>
         <h3 class="section-title">Sources</h3>
         <div data-ref="sources"></div>
@@ -175,9 +197,10 @@
       </div>
       <div data-ref="projectsSection">
         <h3 class="section-title">Projects</h3>
-        <div class="bar">
+        <div class="bar" data-ref="createBar">
           <input name="new-project" maxlength="80" placeholder="New project name" aria-label="New project name">
           <button type="button" class="primary" data-action="create">Start a project from this session</button>
+          <button type="button" data-action="import" title="OpenTimelineIO, CMX 3600 EDL, Final Cut Pro 7 XML, or FCPXML">Import a timeline…</button>
         </div>
         <div data-ref="projects"></div>
       </div>
@@ -209,7 +232,9 @@
         segmentIndex: null,
         dirty: false,
         programPlaying: null,
-        zoom: 0
+        zoom: 0,
+        viewer: null,
+        limits: null
       };
       this._loadToken = 0;
       this._pollTimer = null;
@@ -249,6 +274,30 @@
 
     get editing () {
       return !!this.state.project;
+    }
+
+    // Signed in, so changes can be saved. A server that doesn't say lets
+    // everyone edit, as before.
+    get canEdit () {
+      return !this.state.viewer || !!this.state.viewer.signedIn;
+    }
+
+    _signInHtml (why) {
+      const login = this.getAttribute('login');
+      return `${login ? `<a href="${esc(login)}">Sign in</a>` : 'Sign in'} ${esc(why)}.`;
+    }
+
+    // A write refused for want of a session: say so with a sign-in link and
+    // switch the page to read-only.
+    _failed (error) {
+      if (error && error.status === 401) {
+        this.state.viewer = { signedIn: false, name: null };
+        this._renderAll();
+        this.ref.status.className = 'status error';
+        this.ref.status.innerHTML = this._signInHtml('to save your changes. Your edits stay on this page until you leave it');
+        return;
+      }
+      this._status(error && error.message ? error.message : String(error), true);
     }
 
     async _request (method, url, body) {
@@ -310,6 +359,7 @@
         this._status('');
         this._renderAll();
         if (holding && !this.state.clipId && this.state.sessionId === holding.id) this._selectClip(askedClip, 0);
+        this._selectDefault();
         this._pollRenders();
       } catch (error) {
         if (token !== this._loadToken) return;
@@ -330,6 +380,8 @@
       this.state.status = library.status || null;
       this.state.polling = !!library.polling;
       this.state.stills = library.stills || { seconds: 5, maxSeconds: 60 };
+      this.state.limits = library.limits || null;
+      if (library.viewer) this.state.viewer = library.viewer;
       this.state.channels = library.channels || [];
       this.state.sessions = sessions || [];
       for (const session of this.state.sessions) {
@@ -368,9 +420,35 @@
       this.ref.projectBar.classList.toggle('hidden', !editing);
       this.ref.programSection.classList.toggle('hidden', !editing);
       this.ref.projectsSection.classList.toggle('hidden', editing || !this.state.loaded);
-      this.ref.addButton.classList.toggle('hidden', !editing);
+      const canEdit = this.canEdit;
+      this.ref.addButton.classList.toggle('hidden', !editing || !canEdit);
       this.ref.playProgram.classList.toggle('hidden', !editing);
-      this.shadowRoot.querySelector('[data-action="refresh"]').classList.toggle('hidden', !this.state.polling);
+      this.ref.saveButton.classList.toggle('hidden', !canEdit);
+      this.ref.renderButton.classList.toggle('hidden', !canEdit);
+      this.ref.addAll.classList.toggle('hidden', !canEdit);
+      this.ref.removeAll.classList.toggle('hidden', !canEdit);
+      this.ref.createBar.classList.toggle('hidden', !canEdit);
+      this.ref.importButton.classList.toggle('hidden', !canEdit);
+      if (editing) {
+        const project = this.state.project;
+        this.ref.videoLink.classList.toggle('hidden', !project.videoPath);
+        if (project.videoPath) this.ref.videoLink.href = project.videoPath;
+        const exports = project.exports || [];
+        this.ref.exportSelect.classList.toggle('hidden', !exports.length);
+        if (this.ref.exportSelect.options.length !== exports.length + 1) {
+          this.ref.exportSelect.innerHTML = '<option value="">Export…</option>' + exports.map((row) => `<option value="${esc(row.url)}">${esc(row.label)} (.${esc(row.ext)})</option>`).join('');
+        }
+      }
+      this.shadowRoot.querySelector('input[name=name]').readOnly = !canEdit;
+      this.ref.notes.readOnly = !canEdit;
+      this.shadowRoot.querySelector('[data-action="refresh"]').classList.toggle('hidden', !this.state.polling || !canEdit);
+      const note = this.state.loaded && !canEdit;
+      this.ref.signInNote.classList.toggle('hidden', !note);
+      if (note) {
+        this.ref.signInNote.innerHTML = this._signInHtml(editing
+          ? 'to edit, save, and render this project. Until then you can watch it and play the program'
+          : 'to start a project or fix a clip\'s timing. Anyone can watch');
+      }
       if (editing) {
         const name = this.shadowRoot.querySelector('input[name=name]');
         if (this.shadowRoot.activeElement !== name) name.value = this.state.project.name;
@@ -465,7 +543,7 @@
         const blocks = track.clips.map((entry) => {
           const clip = this._clip(entry.id) || {};
           const status = clip.kind === 'link' && !clip.proxyUrl ? 'link' : (clip.proxy && clip.proxy.status);
-          const cls = ['clip', status === 'ready' ? '' : status, isStill(clip) ? 'still' : '', entry.id === this.state.clipId ? 'selected' : '', used.has(entry.id) ? 'used' : ''].filter(Boolean).join(' ');
+          const cls = ['clip', status === 'ready' ? '' : status, isStill(clip) ? 'still' : '', isAudio(clip) ? 'audio' : '', entry.id === this.state.clipId ? 'selected' : '', used.has(entry.id) ? 'used' : ''].filter(Boolean).join(' ');
           const left = (entry.offsetMs / 1000) * pps;
           const w = Math.max(6, (entry.durationMs / 1000) * pps);
           const title = `${clip.author || ''} · ${isStill(clip) ? 'screenshot · ' : ''}${clip.filename || clip.linkUrl || ''} · ${clockTime(this._clipStartMs(clip))}${status !== 'ready' ? ` · ${status === 'link' ? 'link only' : status}` : ''}`;
@@ -533,10 +611,10 @@
           <dt>Posted</dt><dd>${esc(dateTime(Date.parse(clip.postedAt)))}</dd>
           ${isStill(clip)
             ? `<dt>Screenshot</dt><dd>${clip.width ? `${clip.width}×${clip.height} · ` : ''}shows ${esc(duration(clip.durationMs / 1000))} on the timeline</dd>`
-            : `<dt>Length</dt><dd>${clip.durationMs ? esc(duration(clip.durationMs / 1000)) : '—'}${clip.width ? ` · ${clip.width}×${clip.height}` : ''}${clip.hasAudio === false ? ' · no audio' : ''}</dd>`}
+            : `<dt>Length</dt><dd>${clip.durationMs ? esc(duration(clip.durationMs / 1000)) : '—'}${!isAudio(clip) && clip.width ? ` · ${clip.width}×${clip.height}` : ''}${isAudio(clip) ? ' · voice' : (clip.hasAudio === false ? ' · no audio' : '')}</dd>`}
           ${status ? `<dt>Status</dt><dd class="${clip.proxy.status === 'failed' ? 'error' : 'muted'}">${esc(status)}</dd>` : ''}
         </dl>
-        <div class="row" title="Shift this clip on the timeline to line it up with the other angles">
+        ${this.canEdit ? `<div class="row" title="Shift this clip on the timeline to line it up with the other angles">
           <span class="muted">Sync</span>
           <button type="button" data-nudge="-1000">−1s</button><button type="button" data-nudge="-100">−0.1s</button>
           <button type="button" data-nudge="100">+0.1s</button><button type="button" data-nudge="1000">+1s</button>
@@ -546,9 +624,9 @@
           <input type="datetime-local" step="1" data-ref-recorded value="${esc(localInput(this._clipStartMs(clip) - sync))}" aria-label="Recording start (your time)">
           <button type="button" data-action="set-recorded">Set start</button>
           ${manual ? '<button type="button" data-action="clear-recorded">Use estimate</button>' : ''}
-        </div>
+        </div>` : ''}
         ${angles.length ? `<div class="row angles"><span class="muted">Other angles now:</span>${angles.map((a) => `<button type="button" data-angle="${esc(a.clip.id)}" data-at="${a.at}">${esc(a.clip.author)}${isStill(a.clip) ? ' (screenshot)' : ''}</button>`).join('')}</div>` : ''}
-        ${segment ? this._segmentControls(segment, clip) : ''}`;
+        ${segment && this.canEdit ? this._segmentControls(segment, clip) : ''}`;
     }
 
     _segmentControls (segment, clip) {
@@ -567,6 +645,9 @@
           <span class="muted">up to ${max}s</span>
         </div>${order}`;
       }
+      const overlay = isAudio(clip)
+        ? `<div class="row"><label>On film at <input type="number" step="0.1" min="0" data-seg="at" value="${segment.at || 0}" style="width:6em"> s</label><span class="muted">voice overlay</span></div>`
+        : '';
       return `
         <h3 style="margin-top:0.8em">Segment</h3>
         <div class="row">
@@ -574,6 +655,7 @@
           <label>Out <input type="number" step="0.1" min="0" data-seg="out" value="${segment.out}" style="width:6em"></label>
           <span class="muted">${esc(duration(segment.out - segment.in))}</span>
         </div>
+        ${overlay}
         <div class="row">
           <button type="button" data-action="seg-in">In from playhead</button>
           <button type="button" data-action="seg-out">Out from playhead</button>
@@ -588,10 +670,14 @@
       if (!this.editing) return;
       const el = this.ref.program;
       const segs = this.state.segments;
-      const total = segs.reduce((sum, s) => sum + (s.out - s.in), 0);
+      const picture = segs.filter((s) => !isAudio(this._clip(s.clipId)));
+      const total = picture.reduce((sum, s) => sum + (s.out - s.in), 0) || segs.reduce((sum, s) => Math.max(sum, (Number(s.at) || 0) + (s.out - s.in)), 0);
       this.ref.programInfo.textContent = segs.length ? `· ${segs.length} segment${segs.length === 1 ? '' : 's'} · ${duration(total)}` : '';
+      this.ref.removeAll.disabled = !segs.length;
       if (!segs.length) {
-        el.innerHTML = '<span class="empty">Mark a range on a clip and press Add to program.</span>';
+        el.innerHTML = `<span class="empty">${this.canEdit
+          ? 'Press Add All to lay the whole session out in recording order, or mark a range on a clip and press Add to program.'
+          : 'Nothing in the program yet.'}</span>`;
         return;
       }
       const width = Math.max(300, (el.clientWidth || 800) - 20);
@@ -599,11 +685,12 @@
       el.innerHTML = segs.map((seg, i) => {
         const clip = this._clip(seg.clipId) || {};
         const still = isStill(clip);
-        const cls = ['segment', still ? 'still' : '', i === this.state.segmentIndex ? 'selected' : '', i === this.state.programPlaying ? 'playing' : ''].filter(Boolean).join(' ');
+        const audio = isAudio(clip);
+        const cls = ['segment', still ? 'still' : '', audio ? 'audio' : '', i === this.state.segmentIndex ? 'selected' : '', i === this.state.programPlaying ? 'playing' : ''].filter(Boolean).join(' ');
         const w = Math.max(48, (seg.out - seg.in) * pps);
-        const title = still ? `${clip.author || ''} · screenshot for ${timecode(seg.out - seg.in)}` : `${clip.author || ''} · ${timecode(seg.in)}–${timecode(seg.out)}`;
-        return `<div class="${cls}" draggable="true" data-segment="${i}" title="${esc(title)}" style="width:${w}px;${this._sprite(clip, seg.in, 52)}">` +
-          `${seg.audio === 'mute' && !still ? '<b class="mute">muted</b>' : ''}<span>${i + 1}. ${esc(clip.author || '?')} · ${still ? 'still ' : ''}${esc(duration(seg.out - seg.in))}</span></div>`;
+        const title = still ? `${clip.author || ''} · screenshot for ${timecode(seg.out - seg.in)}` : audio ? `${clip.author || ''} · voice @ ${timecode(seg.at || 0)}` : `${clip.author || ''} · ${timecode(seg.in)}–${timecode(seg.out)}`;
+        return `<div class="${cls}" draggable="${this.canEdit ? 'true' : 'false'}" data-segment="${i}" title="${esc(title)}" style="width:${w}px;${this._sprite(clip, seg.in, 52)}">` +
+          `${seg.audio === 'mute' && !still ? '<b class="mute">muted</b>' : ''}<span>${i + 1}. ${esc(clip.author || '?')} · ${still ? 'still ' : audio ? 'voice ' : ''}${esc(duration(seg.out - seg.in))}</span></div>`;
       }).join('');
     }
 
@@ -619,16 +706,18 @@
         const clip = this._clip(seg.clipId) || {};
         const rec = clip.recording || {};
         const manual = clip.override && clip.override.recordedAt;
+        const overlay = isAudio(clip);
+        const when = overlay ? (Number(seg.at) || 0) : at;
         const row = `<tr>
             <td class="num">${i + 1}</td>
-            <td class="num">${esc(timecode(at))}</td>
+            <td class="num">${esc(timecode(when))}${overlay ? ' <span class="muted">overlay</span>' : ''}</td>
             <td>${esc(clip.author || '?')}</td>
-            <td>#${esc(clip.channel || '?')}<br><a href="${esc(clip.messageUrl || '#')}" target="_blank" rel="noopener noreferrer">message</a></td>
+            <td>#${esc(clip.channel || '?')}${clip.messageUrl ? `<br><a href="${esc(clip.messageUrl)}" target="_blank" rel="noopener noreferrer">message</a>` : ''}</td>
             <td>${esc(clip.filename || clip.linkUrl || '')}</td>
-            <td class="num">${isStill(clip) ? `screenshot, ${esc(timecode(seg.out - seg.in))}` : `${esc(timecode(seg.in))}–${esc(timecode(seg.out))}`}</td>
+            <td class="num">${isStill(clip) ? `screenshot, ${esc(timecode(seg.out - seg.in))}` : overlay ? `voice, ${esc(timecode(seg.out - seg.in))}` : `${esc(timecode(seg.in))}–${esc(timecode(seg.out))}`}</td>
             <td>${esc(clockTime(this._clipStartMs(clip) + seg.in * 1000))}<br><span class="muted">${esc(SOURCE_LABEL[manual ? 'manual' : rec.source] || '')}${manual ? '' : `, ${esc(rec.confidence || 'low')}`}</span></td>
           </tr>`;
-        at += seg.out - seg.in;
+        if (!overlay) at += seg.out - seg.in;
         return row;
       }).join('');
       this.ref.sources.innerHTML = `<table><thead><tr><th>#</th><th>At</th><th>Pilot</th><th>Where</th><th>File</th><th>Range</th><th>Recorded</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -684,8 +773,13 @@
       this._stillTimer = null;
       const video = this.ref.video;
       const still = isStill(clip);
-      video.classList.toggle('hidden', still);
-      this.ref.still.classList.toggle('hidden', !still);
+      const audio = isAudio(clip);
+      video.classList.toggle('hidden', still || audio);
+      this.ref.still.classList.toggle('hidden', !still && !audio);
+      if (audio && clip.thumbsUrl) {
+        this.ref.still.src = clip.thumbsUrl;
+        this.ref.still.alt = clip.caption || `Voice from ${clip.author || 'a channel'}`;
+      }
       if (still) {
         video.pause();
         if (video.getAttribute('src')) {
@@ -739,7 +833,7 @@
 
     _addToProgram () {
       const clip = this._clip();
-      if (!this.editing || !clip || !clip.proxyUrl) return;
+      if (!this.editing || !this.canEdit || !clip || !clip.proxyUrl) return;
       if (isStill(clip)) {
         const at = this.state.segmentIndex !== null ? this.state.segmentIndex + 1 : this.state.segments.length;
         this.state.segments.splice(at, 0, { clipId: clip.id, in: 0, out: (clip.durationMs || 5000) / 1000, audio: 'on', volume: 1 });
@@ -756,11 +850,93 @@
         return;
       }
       const at = this.state.segmentIndex !== null ? this.state.segmentIndex + 1 : this.state.segments.length;
-      this.state.segments.splice(at, 0, { clipId: clip.id, in: Number(start.toFixed(3)), out: Number(end.toFixed(3)), audio: 'on', volume: 1 });
+      const row = { clipId: clip.id, in: Number(start.toFixed(3)), out: Number(end.toFixed(3)), audio: 'on', volume: 1 };
+      if (isAudio(clip)) {
+        const session = this._session();
+        const entry = session && session.tracks && session.tracks.flatMap((track) => track.clips).find((item) => item.id === clip.id);
+        row.at = Number(((entry && entry.offsetMs ? entry.offsetMs : 0) / 1000).toFixed(3));
+      }
+      this.state.segments.splice(at, 0, row);
       this.state.segmentIndex = at;
       this.state.markIn = null;
       this.state.markOut = null;
       this._changed();
+    }
+
+    _playable (clip) {
+      return !!(clip && clip.proxyUrl && (!clip.proxy || clip.proxy.status === 'ready') && (isStill(clip) || clip.durationMs > 0));
+    }
+
+    /**
+     * Every playable clip of the session not yet in the program, appended in
+     * recording order: videos whole, screenshots for the default hold, voice
+     * as an overlay at its place on the timeline. Stops at the project limits
+     * (segments, distinct clips, film length) and says what it left out.
+     */
+    _addAll () {
+      if (!this.editing || !this.canEdit) return;
+      const session = this._session();
+      if (!session) return;
+      const limits = this.state.limits || {};
+      const segs = this.state.segments;
+      const sources = new Set(segs.map((seg) => seg.clipId));
+      const offsets = new Map((session.tracks || []).flatMap((track) => track.clips).map((entry) => [entry.id, entry.offsetMs || 0]));
+      let picture = segs.filter((seg) => !isAudio(this._clip(seg.clipId))).reduce((sum, seg) => sum + (seg.out - seg.in), 0);
+      const holdSeconds = (this.state.stills && this.state.stills.seconds) || 5;
+      const candidates = (session.clips || []).map((entry) => this._clip(entry.id) || entry)
+        .filter((clip) => this._playable(clip) && !sources.has(clip.id))
+        .sort((a, b) => this._clipStartMs(a) - this._clipStartMs(b));
+      let added = 0;
+      let left = 0;
+      for (const clip of candidates) {
+        const length = isStill(clip) ? Math.min(holdSeconds, (clip.durationMs || holdSeconds * 1000) / 1000) : clip.durationMs / 1000;
+        const full = (limits.segments && segs.length >= limits.segments) ||
+          (limits.sources && sources.size >= limits.sources) ||
+          (limits.seconds && !isAudio(clip) && picture + length > limits.seconds);
+        if (full) {
+          left++;
+          continue;
+        }
+        const row = { clipId: clip.id, in: 0, out: Number(length.toFixed(3)), audio: 'on', volume: 1 };
+        if (isAudio(clip)) row.at = Number(((offsets.get(clip.id) || 0) / 1000).toFixed(3));
+        else picture += length;
+        segs.push(row);
+        sources.add(clip.id);
+        added++;
+      }
+      this.state.segmentIndex = null;
+      this._changed();
+      if (!added && !left) return this._status('Every clip in this session is already in the program.');
+      const limitText = [
+        limits.segments ? `${limits.segments} segments` : '',
+        limits.sources ? `${limits.sources} different clips` : '',
+        limits.seconds ? `${duration(limits.seconds)} of film` : ''
+      ].filter(Boolean).join(', ');
+      this._status(`Added ${added} clip${added === 1 ? '' : 's'} in recording order.${left ? ` Left out ${left}: a project holds at most ${limitText}.` : ''} Trim them, then save.`, !added);
+    }
+
+    _removeAll () {
+      if (!this.editing || !this.canEdit) return;
+      const count = this.state.segments.length;
+      if (!count) return;
+      if (!root.confirm(`Take all ${count} segment${count === 1 ? '' : 's'} out of the program? Nothing is lost until you save.`)) return;
+      this.state.segments = [];
+      this.state.segmentIndex = null;
+      this.state.programPlaying = null;
+      this._changed();
+      this._status('Program emptied. Reload the page before saving to get it back.');
+    }
+
+    // What to show first: a project's first segment, else the clip asked
+    // for, else the session's first playable clip.
+    _selectDefault () {
+      if (this.state.clipId && this._clip()) return;
+      if (this.editing && this.state.segments.length) return this._selectSegment(0, false);
+      const session = this._session();
+      const first = session && (session.clips || []).map((entry) => this._clip(entry.id) || entry)
+        .filter((clip) => this._playable(clip) && !isAudio(clip))
+        .sort((a, b) => this._clipStartMs(a) - this._clipStartMs(b))[0];
+      if (first) this._selectClip(first.id, 0);
     }
 
     _changed () {
@@ -850,12 +1026,16 @@
         await this._reloadClips();
         this._selectClip(id, this.ref.video.currentTime || 0, this.state.segmentIndex !== null);
       } catch (error) {
-        this._status(error.message, true);
+        this._failed(error);
       }
     }
 
     async _save () {
       if (!this.editing) return null;
+      if (!this.canEdit) {
+        this._failed({ status: 401 });
+        return null;
+      }
       const name = this.shadowRoot.querySelector('input[name=name]').value;
       try {
         this._status('Saving…');
@@ -874,7 +1054,7 @@
         this.dispatchEvent(new CustomEvent('projectsave', { detail: { id: project.id, revision: project.revision } }));
         return project;
       } catch (error) {
-        this._status(error.message, true);
+        this._failed(error);
         return null;
       }
     }
@@ -890,7 +1070,7 @@
         this.dispatchEvent(new CustomEvent('renderstart', { detail: { id: render.id, projectId: this.state.project.id } }));
         this._pollRenders();
       } catch (error) {
-        this._status(error.message, true);
+        this._failed(error);
       }
     }
 
@@ -922,7 +1102,62 @@
         const project = await this._request('POST', '/projects', { name, sessionId: session ? session.id : null });
         this._open(project.id);
       } catch (error) {
-        this._status(error.message, true);
+        this._failed(error);
+      }
+    }
+
+    async _export (url) {
+      if (!url || !this.editing) return;
+      if (this.state.dirty) {
+        if (!this.canEdit) return this._status('Exporting the saved project; your unsaved changes are not in it.');
+        if (!await this._save()) return;
+      }
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', '');
+      this.shadowRoot.appendChild(link);
+      link.click();
+      link.remove();
+    }
+
+    async _import (file) {
+      if (!file) return;
+      if (!this.canEdit) return this._failed({ status: 401 });
+      const editing = this.editing;
+      if (editing && this.state.dirty && !window.confirm('Replace the program with this timeline? Your unsaved changes will be lost.')) return;
+      const query = new URLSearchParams({ filename: file.name });
+      if (editing) query.set('revision', String(this.state.project.revision));
+      else if (this.state.sessionId) query.set('session', this.state.sessionId);
+      const url = editing ? `/projects/${encodeURIComponent(this.state.project.id)}/import` : '/projects/import';
+      this._status(`Importing ${file.name}…`);
+      try {
+        const res = await fetch(`${this.api}${url}?${query}`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/octet-stream' },
+          body: file
+        });
+        let data = null;
+        try { data = await res.json(); } catch (_) { data = null; }
+        if (!res.ok) {
+          const error = new Error((data && data.error) || `Import failed (${res.status})`);
+          error.status = res.status;
+          throw error;
+        }
+        const warned = (data.warnings || []).length ? ` ${data.warnings.join(' ')}` : '';
+        if (!editing) {
+          this._open(data.project.id);
+          return;
+        }
+        this.state.project = data.project;
+        this.state.segments = data.project.segments.slice();
+        this.state.segmentIndex = null;
+        this.state.dirty = false;
+        this._renderAll();
+        this._status(`Imported ${data.project.segments.length} segments from ${String(data.format).toUpperCase()} as revision ${data.project.revision}.${warned}`, !!warned);
+        this.dispatchEvent(new CustomEvent('projectsave', { detail: { id: data.project.id, revision: data.project.revision } }));
+      } catch (error) {
+        this._failed(error);
       }
     }
 
@@ -938,7 +1173,7 @@
         this._status('Checking Discord for new clips… new clips appear here as their previews are built.');
         setTimeout(() => this._reloadClips().catch(() => {}), 8000);
       } catch (error) {
-        this._status(error.message, true);
+        this._failed(error);
       }
     }
 
@@ -956,6 +1191,7 @@
       if (field === 'out') seg.out = Math.min(length || Infinity, Math.max(Number(value) || 0, seg.in + 0.1));
       if (field === 'mute') seg.audio = value ? 'mute' : 'on';
       if (field === 'volume') seg.volume = Number(value);
+      if (field === 'at') seg.at = Math.max(0, Number(value) || 0);
       seg.in = Number(seg.in.toFixed(3));
       seg.out = Number(seg.out.toFixed(3));
       this.state.dirty = true;
@@ -984,8 +1220,10 @@
 
       this.ref.session.addEventListener('change', () => {
         this.state.sessionId = this.ref.session.value;
+        this.state.clipId = null;
         this._renderTimeline();
         this._renderProjects();
+        if (!this.editing) this._selectDefault();
         this.dispatchEvent(new CustomEvent('sessionchange', { detail: { id: this.state.sessionId } }));
       });
       this.ref.zoom.addEventListener('input', () => {
@@ -999,6 +1237,16 @@
       this.ref.notes.addEventListener('input', () => {
         this.state.dirty = true;
         this._renderRevision();
+      });
+      this.ref.importFile.addEventListener('change', () => {
+        const file = this.ref.importFile.files && this.ref.importFile.files[0];
+        this.ref.importFile.value = '';
+        this._import(file);
+      });
+      this.ref.exportSelect.addEventListener('change', () => {
+        const url = this.ref.exportSelect.value;
+        this.ref.exportSelect.value = '';
+        this._export(url);
       });
       sr.querySelector('input[name=name]').addEventListener('input', () => {
         this.state.dirty = true;
@@ -1034,7 +1282,7 @@
       });
       this.ref.program.addEventListener('dragstart', (event) => {
         const block = event.target.closest && event.target.closest('[data-segment]');
-        if (!block) return;
+        if (!block || !this.canEdit) return;
         this._dragFrom = Number(block.getAttribute('data-segment'));
         event.dataTransfer.effectAllowed = 'move';
         event.dataTransfer.setData('text/plain', String(this._dragFrom));
@@ -1088,10 +1336,13 @@
           case 'mark-in': return this._mark('in');
           case 'mark-out': return this._mark('out');
           case 'add': return this._addToProgram();
+          case 'add-all': return this._addAll();
+          case 'remove-all': return this._removeAll();
           case 'play-program': return this._playProgram();
           case 'save': return this._save();
           case 'render': return this._render();
           case 'create': return this._create();
+          case 'import': return this.ref.importFile.click();
           case 'refresh': return this._refreshDiscord();
           case 'set-recorded': {
             const input = sr.querySelector('[data-ref-recorded]');
@@ -1124,10 +1375,10 @@
         if (key === ' ') this._togglePlay();
         else if (key === 'i' || key === 'I') this._mark('in');
         else if (key === 'o' || key === 'O') this._mark('out');
-        else if (key === 'Enter') this._addToProgram();
+        else if (key === 'Enter' && this.canEdit) this._addToProgram();
         else if (key === 'ArrowLeft') this._step(-1);
         else if (key === 'ArrowRight') this._step(1);
-        else if ((key === 'Delete' || key === 'Backspace') && this.state.segmentIndex !== null) {
+        else if ((key === 'Delete' || key === 'Backspace') && this.state.segmentIndex !== null && this.canEdit) {
           this.state.segments.splice(this.state.segmentIndex, 1);
           this.state.segmentIndex = null;
           this._changed();

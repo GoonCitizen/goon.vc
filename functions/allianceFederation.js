@@ -25,6 +25,12 @@
  * federation id, so changing officers or threshold makes a new alliance
  * federation.
  *
+ * An org may also list its own compressed `pubkey` beside its officers. That
+ * pubkey is the alliance validator (`custody: 'own'`). The officers still
+ * decide the vote on the node that holds the key; the alliance frame is
+ * signed by that key and carries no endorsements, so any node with the roster
+ * can count it. No `pubkey` keeps the derived validator.
+ *
  * Members also vote, as advice beside the orgs' decision: a
  * `FederationMemberVote` signed by the key a Bridge holds for the member's
  * account (carrying the Bridge's attestation, see ./bridgeAttestation), or
@@ -32,6 +38,7 @@
  */
 
 const crypto = require('crypto');
+const Identity = require('@fabric/core/types/identity');
 const Key = require('@fabric/core/types/key');
 const { stableStringify } = require('@fabric/core/functions/fabricCanonicalJson');
 const { fabricPubkey, parseAccountKey } = require('./accountKey');
@@ -74,7 +81,6 @@ function parseOfficers (symbol, org) {
     return { officers: [], threshold: null };
   }
   if (!Array.isArray(org.officers)) throw new Error(`${symbol}: officers must be a list of accounts`);
-  if (org.pubkey) throw new Error(`${symbol}: an org has officers or its own pubkey, not both`);
   if (org.officers.length > MAX_OFFICERS) throw new Error(`${symbol}: at most ${MAX_OFFICERS} officers`);
   const officers = [];
   for (const value of org.officers) {
@@ -192,18 +198,42 @@ function orgDescriptor (roster, org, xprv) {
 }
 
 /**
+ * This install's Fabric identity key: the same key `GET /services/fabric`
+ * publishes. An org hub signs its alliance seat with it.
+ * @param {string} xprv
+ * @returns {Key}
+ */
+function fabricNodeKey (xprv) {
+  return new Identity({ xprv }).fabricKey;
+}
+
+/**
  * The alliance's validators: goon.vc's key for each org, unless the roster
- * gives the org's own pubkey. An org of officers gets goon.vc's key for its
- * org federation (`custody: 'officers'`), carried with that federation. An
- * org with neither has no officers on record (`custody: 'none'`): its seat
- * is counted, but nothing signs for it, so the org doesn't vote.
+ * gives the org's own pubkey (`custody: 'own'`). Officers listed beside that
+ * pubkey still form an org federation, but only on the node whose Fabric key
+ * is that pubkey (`seat`); that node signs the alliance frame with the Fabric
+ * key. Every other node counts the signature and does not derive a seat.
+ * An org of officers and no pubkey gets goon.vc's key for its org federation
+ * (`custody: 'officers'`). An org with neither has no officers on record
+ * (`custody: 'none'`): its seat is counted, but nothing signs for it.
  * @param {Object} roster {@link parseRoster} result
  * @param {string|null} xprv goon.vc's key (null: only orgs with their own pubkey get one)
+ * @param {{ symbol?: string, key?: Key }} [seat] this node's Fabric key, for the org it speaks for
  * @returns {Array<{ symbol: string, pubkey: string, custody: string, key: Key|null, federation?: { id: string, descriptor: Object } }>}
  */
-function validatorsFor (roster, xprv) {
+function validatorsFor (roster, xprv, seat) {
+  const seatSymbol = seat && seat.symbol ? String(seat.symbol).toUpperCase() : null;
+  const seatKey = seat && seat.key && seat.key.pubkey ? seat.key : null;
   return roster.organizations.map((org) => {
-    if (org.pubkey) return { symbol: org.symbol, pubkey: org.pubkey, custody: 'own', key: null };
+    if (org.pubkey) {
+      const holds = !!(seatKey && seatSymbol === org.symbol && seatKey.pubkey === org.pubkey && org.officers && org.officers.length && xprv);
+      let federation = null;
+      if (holds) {
+        const descriptor = orgDescriptor(roster, org, xprv);
+        federation = { id: descriptorId(descriptor), descriptor };
+      }
+      return { symbol: org.symbol, pubkey: org.pubkey, custody: 'own', key: holds ? seatKey : null, ...(federation ? { federation } : {}) };
+    }
     if (!xprv) throw new Error(`${org.symbol} has no pubkey and goon.vc has no key to derive one`);
     if (org.officers && org.officers.length) {
       const descriptor = orgDescriptor(roster, org, xprv);
@@ -567,6 +597,7 @@ module.exports = {
   parseRoster,
   proposalBody,
   proposalId,
+  fabricNodeKey,
   signFrame,
   tally,
   validatorsFor,

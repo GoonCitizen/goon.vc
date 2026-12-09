@@ -1,5 +1,4 @@
 # Deploying GOON.VC
-
 The production service is an `@fabric/http` HTML site plus a same-origin proxy
 for Hub APIs (`/delegations`, `/services/delegation/mailbox`, `/services/rpc`).
 It is **not** a Fabric Hub and **not** the GoonCitizen relay. Site notes:
@@ -25,6 +24,37 @@ front it. Either way the process must receive the browser's `Host` and
 in over HTTPS. Passport challenges are issued only for pinned origins, so set
 `GOON_MEMBERS_ORIGINS=https://goon.vc` (otherwise `siteUrl` is used in
 production); a request on any other address gets no challenge.
+
+The same `Host` and `X-Forwarded-Proto` decide two more checks. A browser
+WebSocket (WebRTC signaling) is accepted only when its `Origin` is this host,
+and a write that carries a cookie only when its `Origin` is this origin
+(`SECURITY.md`). A proxy that rewrites `Host` breaks both; if one must, list
+the public origin in `websocket.allowedOrigins`.
+
+The process itself sends `X-Content-Type-Options: nosniff`, the page's
+`Content-Security-Policy`, and no `X-Powered-By`, whatever fronts it.
+`Strict-Transport-Security` belongs to whatever terminates TLS: the Caddyfile
+sends it. Add it to any other front end (nginx: `add_header
+Strict-Transport-Security "max-age=31536000; includeSubDomains" always;`).
+
+### Upgrading an existing install to this release
+Unset `GOON_MODE` now means an **org hub**: it listens on Fabric `:7777` on
+every interface, coordinates WebRTC, posts org votes to `https://goon.vc`, and
+stops proxying Hub APIs (Passport sign-in goes with them). An `.env` copied
+before this release has no `GOON_MODE`. Before restarting, add
+`GOON_MODE=public` to `/opt/goon.vc/.env` and reinstall
+[`deploy/goonvc.service`](deploy/goonvc.service), which sets the same default.
+Check the start log says `mode PERMAFLEET Public; fabric dial`.
+
+### Passport per-site keys (one-time, on the first start of this release)
+The first start marks every member who signed in with Passport before
+Passport switched to per-site keys, and logs `Passport per-site keys: N
+member(s) to bring back (D with Discord, P Passport only)`. The counts are
+kept in the members Store at `/migrations/passport-site-keys`, with
+`remaining`, which drops as members link their new key. Nothing is deleted,
+and later starts skip it. Tell Passport members to sign in once with Discord
+and then press Passport (or the other way round); members with no Discord
+account need to be linked by hand.
 
 ## Prerequisites
 - Ubuntu/Debian VPS with the `goon.vc` DNS A/AAAA records pointed at it
@@ -67,9 +97,14 @@ curl -s https://goon.vc/services/idlerpg -H 'Accept: application/json'   # prese
 ```
 
 ## Configuration
+Production copies [`deploy/env.example`](deploy/env.example), which sets
+`GOON_MODE=public` (PERMAFLEET Public: no Fabric listen, Hub APIs proxied).
+An org hub uses the same file with `GOON_MODE=org` and `GOON_ORG`; that
+runbook is [`DEVELOPERS.md`](DEVELOPERS.md).
 
 | Var | Purpose |
 |-----|---------|
+| `GOON_MODE` | `public` is PERMAFLEET Public (this host). `org` is an org hub. [`deploy/env.example`](deploy/env.example) sets `public`. |
 | `FABRIC_HUB_ORIGIN` | Upstream Hub (`https://hub.fabric.pub`). Loopback allowed for local Hub. |
 | `FABRIC_HUB_SEEDS` | More Hubs, comma separated, tried in order when the ones before can't be reached (default `https://hub.goon.vc`; empty for none; ignored behind a loopback Hub). |
 | `FABRIC_HUB_PORT` | HTTP listen (default `8080`). Caddy proxies here. |

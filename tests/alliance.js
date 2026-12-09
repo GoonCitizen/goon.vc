@@ -74,6 +74,53 @@ describe('alliance federation', function () {
     assert.throws(() => federation.officerKey(xprv, 'nope'), /invalid officer account/);
   });
 
+  it('keeps a derived validator when an org has no pubkey', function () {
+    const parsed = federation.parseRoster(roster());
+    const seat = { symbol: 'TRDE', key: federation.fabricNodeKey(xprv) };
+    const validators = federation.validatorsFor(parsed, xprv, seat);
+    const trde = validators.find((org) => org.symbol === 'TRDE');
+    assert.strictEqual(trde.custody, 'officers');
+    assert.strictEqual(trde.pubkey, federation.orgKey(xprv, 'TRDE', trde.federation.id).pubkey);
+    assert.notStrictEqual(trde.pubkey, seat.key.pubkey);
+  });
+
+  it('uses an org pubkey as the alliance seat and signs that seat with the node key', function () {
+    const nodeKey = federation.fabricNodeKey(xprv);
+    const json = roster();
+    const listed = json.organizations.find((org) => org.symbol === 'TRDE');
+    listed.pubkey = nodeKey.pubkey;
+    const parsed = federation.parseRoster(json);
+    assert.deepStrictEqual(parsed.organizations.find((org) => org.symbol === 'TRDE').officers, listed.officers);
+
+    const viewers = federation.validatorsFor(parsed, new Key().xprv);
+    const seen = viewers.find((org) => org.symbol === 'TRDE');
+    assert.strictEqual(seen.custody, 'own');
+    assert.strictEqual(seen.pubkey, nodeKey.pubkey);
+    assert.strictEqual(seen.key, null);
+    assert.strictEqual(seen.federation, undefined);
+    const others = federation.validatorsFor(federation.parseRoster(roster()), xprv);
+    assert.strictEqual(
+      viewers.find((org) => org.symbol === 'G00N').custody,
+      'officers'
+    );
+    assert.notStrictEqual(viewers.find((org) => org.symbol === 'G00N').pubkey, others.find((org) => org.symbol === 'G00N').pubkey, 'a different xprv derives a different seat');
+
+    const holders = federation.validatorsFor(parsed, xprv, { symbol: 'TRDE', key: nodeKey });
+    const held = holders.find((org) => org.symbol === 'TRDE');
+    assert.strictEqual(held.key, nodeKey);
+    assert.ok(held.federation);
+    const descriptor = federation.allianceDescriptor(parsed, holders);
+    const body = federation.voteBody(federation.descriptorId(descriptor), {
+      proposalId: 'ab'.repeat(32),
+      choice: 'yes',
+      castAt: '2026-10-25T12:00:00.000Z'
+    });
+    const signed = federation.signFrame(body, nodeKey);
+    const opened = federation.openFrame(signed.frame);
+    assert.strictEqual(opened.signer, nodeKey.pubkey.slice(2));
+    assert.doesNotThrow(() => federation.verifyBody(descriptor, opened.body, opened.signer, {}));
+  });
+
   it('builds a core FabricFederationDescriptor with a majority threshold', function () {
     const parsed = federation.parseRoster(roster());
     const validators = federation.validatorsFor(parsed, xprv);
@@ -192,7 +239,9 @@ describe('alliance federation', function () {
 
   it('refuses bad officer lists', function () {
     const bad = (org) => () => federation.parseRoster(roster({ organizations: [Object.assign({ symbol: 'G00N' }, org)] }));
-    assert.throws(bad({ officers: [accounts[0]], pubkey: new Key().pubkey }), /not both/);
+    const both = federation.parseRoster(roster({ organizations: [{ symbol: 'G00N', officers: [accounts[0]], pubkey: new Key().pubkey }] }));
+    assert.strictEqual(both.organizations[0].officers[0], accounts[0]);
+    assert.match(both.organizations[0].pubkey, /^0[23][0-9a-f]{64}$/);
     assert.throws(bad({ officers: [accounts[0]], threshold: 2 }), /threshold/);
     assert.throws(bad({ officers: [accounts[0], ` ${accounts[0]} `] }), /twice/);
     assert.throws(bad({ threshold: 1 }), /threshold needs officers/);
@@ -502,6 +551,96 @@ describe('Alliance service', function () {
     assert.ok([400, 403].includes((await post(tampered)).status));
   });
 
+  it('signs an org of officers with this node’s key and posts the frame', async function () {
+    const http = require('http');
+    const nodeKey = federation.fabricNodeKey(xprv);
+    const accounts = ['discord:300000000000000011', 'discord:300000000000000012', 'discord:300000000000000013'];
+    const officer = (i) => ({
+      id: `c0de00000000000${i}`,
+      displayName: 'Officer',
+      accounts: [{ key: accounts[i] }]
+    });
+    const json = roster();
+    const trde = json.organizations.find((org) => org.symbol === 'TRDE');
+    trde.officers = accounts.slice();
+    trde.pubkey = nodeKey.pubkey;
+    const published = [];
+    const posted = [];
+    const server = http.createServer((req, res) => {
+      const chunks = [];
+      req.on('data', (chunk) => chunks.push(chunk));
+      req.on('end', () => {
+        posted.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+        res.statusCode = 403;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'pubkey is not on the public roster' }));
+      });
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const errors = [];
+    try {
+      await open(json, {
+        federations: true,
+        org: 'trde',
+        votes: true,
+        federationOrigin: `http://127.0.0.1:${server.address().port}`,
+        publish (frame) { published.push(String(frame).toLowerCase()); }
+      });
+      service.on('error', (...parts) => errors.push(parts.join(' ')));
+      const overview = await overviewNow();
+      const seat = entryOf(overview, 'TRDE');
+      assert.strictEqual(seat.custody, 'own');
+      assert.strictEqual(seat.pubkey, nodeKey.pubkey);
+      assert.ok(seat.federation, 'officers still gate the vote on this node');
+      assert.strictEqual(entryOf(overview, 'G00N').custody, 'officers');
+      assert.strictEqual(
+        entryOf(overview, 'G00N').pubkey,
+        federation.orgKey(xprv, 'G00N', entryOf(overview, 'G00N').federation.id).pubkey
+      );
+
+      const made = (await propose('G00N', 'Joint op')).body;
+      const cast = (i) => {
+        clock += 1000;
+        return route(service, 'POST', `/services/alliance/proposals/${made.id}/votes`, { body: { choice: 'yes' }, as: officer(i) });
+      };
+      const first = await cast(0);
+      assert.strictEqual(first.status, 200, JSON.stringify(first.body));
+      assert.strictEqual(first.body.organizations.find((org) => org.symbol === 'TRDE').choice, null);
+      const second = await cast(1);
+      const org = second.body.organizations.find((row) => row.symbol === 'TRDE');
+      assert.strictEqual(org.choice, 'yes');
+      const row = second.body.votes.find((vote) => vote.org === 'TRDE');
+      const opened = federation.openFrame(row.frame);
+      assert.strictEqual(opened.signer, nodeKey.pubkey.slice(2));
+      assert.strictEqual(opened.body.orgFederationId, undefined);
+      assert.ok(published.includes(row.frame));
+      const end = Date.now() + 2000;
+      while (!posted.length && Date.now() < end) await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.strictEqual(posted.length, 1);
+      assert.strictEqual(posted[0].frame, row.frame);
+      while (!errors.length && Date.now() < end + 2000) await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.match(errors.join('\n'), /public federation refused TRDE's frame \(403\): pubkey is not on the public roster/);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+
+  it('posts a seat frame only over https or loopback', async function () {
+    const nodeKey = federation.fabricNodeKey(xprv);
+    const json = roster();
+    const trde = json.organizations.find((org) => org.symbol === 'TRDE');
+    trde.officers = ['discord:300000000000000021'];
+    trde.pubkey = nodeKey.pubkey;
+    await open(json, { federations: true, org: 'TRDE', votes: true, federationOrigin: 'http://goon.example' });
+    const errors = [];
+    service.on('error', (...parts) => errors.push(parts.join(' ')));
+    const frame = federation.signFrame(federation.proposalBody('00'.repeat(32), {
+      title: 'Plaintext', summary: '', proposer: nodeKey.pubkey, createdAt: new Date().toISOString(), closesAt: new Date(Date.now() + 60000).toISOString()
+    }), nodeKey).frame;
+    service._postPublic(frame);
+    assert.match(errors.join('\n'), /GOON_FEDERATION_ORIGIN must be https \(got http:\/\/goon\.example\); TRDE's frame was not posted/);
+  });
+
   it('starts a new federation when the roster changes, keeping old proposals with theirs', async function () {
     const first = (await overviewNow()).federation.id;
     const made = (await propose('G00N', 'Before the new org')).body;
@@ -766,10 +905,39 @@ describe('Alliance service', function () {
         const checked = federation.verifyMemberVote(made.descriptor, view.bridge.descriptor, opened.body, opened.signer);
         assert.strictEqual(checked.attested, true);
       }
-      const json = JSON.stringify((await route(service, 'GET', `/services/alliance/proposals/${made.id}`)).body);
+      const body = (await route(service, 'GET', `/services/alliance/proposals/${made.id}`)).body;
+      const json = JSON.stringify(body);
+      // Frames, pubkeys, and hashes are long hex. A 16-hex member id can sit
+      // inside one of them by chance; that is not the id being served.
+      const cleartext = json.replace(/[0-9a-f]{32,}/gi, '');
       assert.ok(!json.includes('discord:') && !json.includes('200000000000000001'), 'no account ids');
-      assert.ok(!json.includes(alice.id) && !json.includes(bob.id), 'no member ids');
+      assert.ok(!cleartext.includes(alice.id) && !cleartext.includes(bob.id), 'no member ids');
       assert.ok(!json.includes('Alice') && !json.includes('Bob'), 'no member names');
+    });
+
+    it('names a member vote with the org that lists that account as an officer', async function () {
+      const doubledog = {
+        id: 'dddd000000000001',
+        displayName: 'DoubleDogDelivery',
+        accounts: [{ key: 'discord:1300310404538437664' }]
+      };
+      const people = {
+        currentMember: async (req) => (req.member ? { member: req.member, via: null } : null),
+        resolve: async (key) => (key === doubledog.id || doubledog.accounts.some((account) => account.key === key) ? doubledog : null)
+      };
+      const json = roster();
+      json.organizations.find((org) => org.symbol === 'DOUBLEDOGZ').officers = ['discord:1300310404538437664'];
+      await open(json, { members: people });
+      const proposal = (await propose('G00N', 'Name the org')).body;
+      const view = await service.memberVote(proposal.id, { account: 'discord:1300310404538437664', member: doubledog.id, choice: 'no' });
+      const row = view.memberVotes.find((vote) => vote.name === 'DoubleDogDelivery');
+      assert.ok(row, 'the officer is named on the member vote');
+      assert.deepStrictEqual(row.orgs.map((org) => org.symbol), ['DOUBLEDOGZ']);
+      const org = view.organizations.find((entry) => entry.symbol === 'DOUBLEDOGZ');
+      assert.deepStrictEqual(org.advisors, [{ name: 'DoubleDogDelivery', choice: 'no', castAt: row.castAt }]);
+      assert.strictEqual(org.choice, null, 'a member vote still does not cast the org’s vote');
+      const body = JSON.stringify(view);
+      assert.ok(!body.includes('discord:1300310404538437664') && !body.includes(doubledog.id));
     });
 
     it('signs with one stable key per account, attested once by the Bridge', async function () {

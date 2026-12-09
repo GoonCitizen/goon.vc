@@ -5,7 +5,8 @@
   if (!root || typeof root.HTMLElement !== 'function' || !root.customElements) return;
   if (root.customElements.get('melee-rotation-drill')) return;
 
-  const FONTS_HREF = 'https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap';
+  // Self-hosted (assets/fonts): visitors' addresses never go to a font CDN.
+  const FONTS_HREF = '/fonts/fonts.css';
   const EXAMPLE = ['VIPER', 'KESTREL', 'NOMAD', 'RONIN', 'TALON'];
   const DEFAULT_STORAGE_KEY = 'mrd.roster';
 

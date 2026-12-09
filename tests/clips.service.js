@@ -7,7 +7,8 @@ const os = require('os');
 const path = require('path');
 const Clips = require('../services/clips');
 const { extractClips, snowflakeAt, plainCaption } = Clips;
-const { normalizeSegments, buildRenderPlan, creditsSrt } = require('../functions/clipRenderPlan');
+const { normalizeSegments, buildRenderPlan, creditsSrt, programDurationSeconds } = require('../functions/clipRenderPlan');
+const { DiscordVoiceCapture } = require('../functions/discordVoiceCapture');
 
 const GUILD = '1190527980120850493';
 const CLIPS_CHANNEL = '1300000000000000001';
@@ -139,6 +140,56 @@ describe('clips', function () {
       const row = plan.manifest.segments[1];
       assert.deepStrictEqual([row.at, row.duration, row.clip.media, row.recordedFrom, row.recordedTo], [4, 3, 'image', '2026-10-20T02:33:30.000Z', '2026-10-20T02:33:30.000Z']);
     });
+
+    it('mixes delayed voice overlays onto the picture concat', function () {
+      const all = Object.assign({
+        v: {
+          id: 'v',
+          media: 'audio',
+          kind: 'voice',
+          path: '/tmp/v.m4a',
+          durationMs: 8000,
+          hasAudio: true,
+          author: 'PERMAFLEET',
+          channelName: 'PERMAFLEET',
+          speakers: [{ name: 'Ace' }],
+          recording: { recordedAt: '2026-10-20T02:33:14.000Z', source: 'discord-voice', confidence: 'high' }
+        }
+      }, clips);
+      const segments = normalizeSegments([
+        { clipId: 'a', in: 0, out: 4 },
+        { clipId: 'v', in: 0, out: 3, at: 1.5, volume: 0.8 }
+      ], all);
+      assert.strictEqual(segments[1].at, 1.5);
+      assert.strictEqual(programDurationSeconds(segments), 4, 'overlays do not add picture time');
+      const plan = buildRenderPlan({ id: 'p3', name: 'Comms', revision: 1 }, segments, all, { output: '/tmp/out.mp4', width: 1280, height: 720, fps: 30 });
+      assert.strictEqual(plan.durationMs, 4000);
+      const inputs = [];
+      for (let i = 0; i < plan.args.length; i++) {
+        if (plan.args[i] === '-i') inputs.push(plan.args[i + 1]);
+      }
+      assert.deepStrictEqual(inputs, ['/tmp/a.mp4', '/tmp/v.m4a']);
+      const graph = plan.args[plan.args.indexOf('-filter_complex') + 1];
+      assert.ok(graph.includes('[v0][a0]concat=n=1:v=1:a=1[vout][aout]'), graph);
+      assert.ok(/\[1:a\].*adelay=1500:all=1/.test(graph), graph);
+      assert.ok(/volume=0\.8/.test(graph), graph);
+      assert.ok(graph.includes('[aout][ov0]amix=inputs=2:duration=first:dropout_transition=0[amixed]'), graph);
+      assert.ok(plan.args.includes('[amixed]'));
+      assert.strictEqual(plan.manifest.segments[1].overlay, true);
+      assert.strictEqual(plan.manifest.segments[1].at, 1.5);
+    });
+
+    it('renders a voice-only project as black picture plus the mix', function () {
+      const all = {
+        v: { id: 'v', media: 'audio', path: '/tmp/v.m4a', durationMs: 2000, hasAudio: true, author: 'Ace' }
+      };
+      const segments = normalizeSegments([{ clipId: 'v', in: 0, out: 2 }], all);
+      const plan = buildRenderPlan({ id: 'p4', name: 'Talk', revision: 1 }, segments, all, { output: '/tmp/out.mp4', width: 1280, height: 720, fps: 30 });
+      assert.strictEqual(plan.durationMs, 2000);
+      const graph = plan.args[plan.args.indexOf('-filter_complex') + 1];
+      assert.ok(graph.includes('color=c=black:s=1280x720'), graph);
+      assert.ok(graph.includes('amix=inputs=2'), graph);
+    });
   });
 
   describe('Clips service', function () {
@@ -208,7 +259,8 @@ describe('clips', function () {
       }
       if (command === 'ffmpeg') {
         if (opts.onStdout) opts.onStdout('frame=10\nout_time_us=2000000\nprogress=continue\n');
-        fs.writeFileSync(args[args.length - 1], 'FAKE-OUTPUT-' + path.basename(args[args.length - 1]));
+        // A tool check (`ffmpeg -version`) names no output file.
+        if (!String(args[args.length - 1]).startsWith('-')) fs.writeFileSync(args[args.length - 1], 'FAKE-OUTPUT-' + path.basename(args[args.length - 1]));
         return { code: 0, stdout: '', stderr: '' };
       }
       return { code: 1, stdout: '', stderr: 'unexpected command' };
@@ -359,14 +411,25 @@ describe('clips', function () {
       }
     });
 
-    it('needs no sign-in, and names signed-in members on their changes', async function () {
-      assert.strictEqual((await request('GET', '/services/clips', { member: false })).status, 200);
+    it('lets anyone browse, and needs a signed-in member for every change', async function () {
+      const open = await request('GET', '/services/clips', { member: false });
+      assert.strictEqual(open.status, 200);
+      assert.deepStrictEqual(open.json.viewer, { signedIn: false, name: null });
+      assert.deepStrictEqual(open.json.limits, { segments: 200, sources: 40, seconds: 600 });
       assert.strictEqual((await request('GET', '/services/clips/5001/proxy', { member: false })).status, 200);
-      const anonymous = await request('PATCH', '/services/clips/5001', { member: false, body: { syncOffsetMs: 100 } });
-      assert.strictEqual(anonymous.status, 200, anonymous.raw);
-      assert.strictEqual(anonymous.json.override.by, null);
-      await request('PATCH', '/services/clips/5001', { member: false, body: { syncOffsetMs: 0 } });
-      await clips._updateClip('5001', (record) => { record.log = []; });
+      assert.strictEqual((await request('GET', '/services/clips/projects', { member: false })).status, 200);
+      for (const [method, url, body] of [
+        ['PATCH', '/services/clips/5001', { syncOffsetMs: 100 }],
+        ['POST', '/services/clips/projects', { name: 'Anonymous cut' }],
+        ['POST', '/services/clips/refresh', {}]
+      ]) {
+        const refused = await request(method, url, { member: false, body });
+        assert.strictEqual(refused.status, 401, `${method} ${url}: ${refused.raw}`);
+        assert.match(refused.json.error, /Sign in/);
+      }
+      assert.ok(!((await clips.getClip('5001')).override || {}).syncOffsetMs, 'nothing changed');
+      const signed = await request('GET', '/services/clips');
+      assert.strictEqual(signed.json.viewer.signedIn, true);
     });
 
     it('lists clips and sessions without Discord user ids', async function () {
@@ -490,6 +553,76 @@ describe('clips', function () {
       assert.strictEqual(render.json.status, 'failed');
       assert.ok(render.json.error);
       assert.strictEqual((await request('GET', `/services/clips/renders/${queued.json.id}/file`)).status, 409);
+    });
+
+    it('exports projects for other editors, imports them back, and lists them as videos', async function () {
+      const created = await request('POST', '/services/clips/projects', { body: { name: 'Round trip', segments: [{ clipId: '5001', in: 1, out: 3.5 }, { clipId: '5001', in: 4, out: 5, audio: 'mute', volume: 1 }] } });
+      assert.strictEqual(created.status, 201, created.raw);
+      const id = created.json.id;
+      assert.deepStrictEqual(created.json.exports.map((row) => row.format), ['otio', 'edl', 'xmeml', 'fcpxml']);
+      assert.strictEqual(created.json.videoPath, `/videos/${id}`);
+      for (const row of created.json.exports) {
+        const file = await request('GET', row.url, { member: false });
+        assert.strictEqual(file.status, 200, `${row.format}: ${file.raw}`);
+        assert.match(file.headers['content-disposition'], new RegExp(`attachment; filename="Round-trip-r1\\.${row.ext}"`));
+        assert.ok(file.raw.includes('goon-5001.mp4'), `${row.format} names the source`);
+        assert.ok(file.raw.includes('/services/clips/5001/media'), `${row.format} links the media`);
+        assert.ok(!/7001|authorId/.test(file.raw), 'no member ids');
+        const back = await request('POST', '/services/clips/projects/import', { body: { content: file.raw, filename: `cut.${row.ext}` } });
+        assert.strictEqual(back.status, 201, `${row.format}: ${back.raw}`);
+        assert.strictEqual(back.json.format, row.format);
+        assert.deepStrictEqual(back.json.project.segments, created.json.segments, `${row.format} round-trips`);
+        assert.strictEqual(back.json.project.log[0].type, 'import');
+      }
+      assert.strictEqual((await request('GET', `/services/clips/projects/${id}/export?format=mov`)).status, 400);
+      assert.strictEqual((await request('POST', '/services/clips/projects/import', { member: false, body: { content: 'TITLE: x' } })).status, 401);
+
+      const edl = 'TITLE: Recut\r\n001  AX       V     C        00:00:00:12 00:00:02:00 01:00:00:00 01:00:01:18\r\n* FROM CLIP NAME: Star Citizen 2026.10.19 - 21.33.12.02.DVR.mp4\r\n002  AX       V     C        00:00:00:00 00:00:01:00 01:00:01:18 01:00:02:18\r\n* FROM CLIP NAME: holiday.mov\r\n';
+      const recut = await request('POST', `/services/clips/projects/${id}/import`, { body: { content: edl, filename: 'recut.edl', revision: 1 } });
+      assert.strictEqual(recut.status, 200, recut.raw);
+      assert.strictEqual(recut.json.project.revision, 2);
+      assert.deepStrictEqual(recut.json.project.segments, [{ clipId: '5001', in: 0.4, out: 2, audio: 'mute', volume: 1 }], 'matched by the Discord file name');
+      assert.match(recut.json.warnings.join(' '), /Skipped holiday\.mov/);
+      assert.strictEqual((await request('POST', `/services/clips/projects/${id}/import`, { body: { content: edl, revision: 1 } })).status, 409, 'stale revision');
+      assert.strictEqual((await request('POST', `/services/clips/projects/${id}/import`, { body: { content: 'TITLE: x\n001  AX  V  C  00:00:00:00 00:00:01:00 00:00:00:00 00:00:01:00\n* FROM CLIP NAME: nothing.mp4\n' } })).status, 400);
+
+      const media = await request('GET', '/services/clips/5001/media', { member: false });
+      assert.strictEqual(media.status, 200);
+      assert.strictEqual(media.headers['content-disposition'], 'attachment; filename="goon-5001.mp4"');
+      assert.strictEqual((await request('GET', `/services/clips/${M2}-l0/media`)).status, 404);
+
+      const videos = await request('GET', '/services/clips/videos', { member: false });
+      assert.strictEqual(videos.status, 200);
+      const card = videos.json.videos.find((video) => video.id === id);
+      assert.strictEqual(card.status, 'draft');
+      assert.strictEqual(card.video, null);
+      assert.strictEqual(card.poster.clipId, '5001');
+      assert.deepStrictEqual(card.pilots, ['[G00N] Ace']);
+      assert.strictEqual(card.editPath, `/clips/projects/${id}`);
+      const rendered = videos.json.videos.find((video) => video.name === 'Hathor raid');
+      assert.ok(rendered.video && rendered.video.fileUrl, 'the finished render is the video');
+      const one = await request('GET', `/services/clips/videos/${id}`, { member: false });
+      assert.strictEqual(one.json.clips['5001'].proxyUrl, '/services/clips/5001/proxy');
+      assert.deepStrictEqual(one.json.segments, recut.json.project.segments, 'the program, not a count');
+      assert.strictEqual(one.json.status, 'draft');
+      assert.strictEqual(one.json.exports.length, 4);
+      assert.ok(!/7001|authorId/.test(one.raw), 'no member ids');
+      assert.strictEqual((await request('GET', '/services/clips/videos/nope')).status, 404);
+      assert.deepStrictEqual(await clips.page(`/videos/${id}`), { path: `/videos/${id}`, title: 'Round trip', description: 'A squad film from our Discord clips. 1 cut, 2 seconds.' });
+    });
+
+    it('reads a raw timeline upload with its name in the query', async function () {
+      const { Readable } = require('stream');
+      const body = Buffer.from('TITLE: Raw\n001  AX       B     C        00:00:01:00 00:00:02:00 00:00:00:00 00:00:01:00\n* FROM CLIP NAME: goon-5001.mp4\n');
+      const req = Readable.from([body]);
+      req.url = '/services/clips/projects/import?filename=raw.edl&name=From%20Resolve';
+      req.body = {};
+      const input = await clips._importBody(req);
+      assert.strictEqual(input.filename, 'raw.edl');
+      assert.strictEqual(input.name, 'From Resolve');
+      const result = await clips.importProject(input, 'Ace');
+      assert.strictEqual(result.project.name, 'From Resolve');
+      assert.deepStrictEqual(result.project.segments, [{ clipId: '5001', in: 1, out: 2, audio: 'on', volume: 1 }]);
     });
 
     it('keeps serving stored clips while Discord is down', async function () {
@@ -825,7 +958,8 @@ describe('clips', function () {
             : { streams: [{ codec_type: 'video', codec_name: 'h264', width: 1920, height: 1080 }], format: { duration: '600.0' } })
         };
       }
-      fs.writeFileSync(last, 'FAKE-' + path.basename(last));
+      // A tool check (`ffmpeg -version`) names no output file.
+      if (!String(last).startsWith('-')) fs.writeFileSync(last, 'FAKE-' + path.basename(last));
       return { code: 0, stdout: '', stderr: '' };
     }
 
@@ -952,7 +1086,8 @@ describe('clips', function () {
         const height = Number((/(\d+)$/.exec(fs.readFileSync(last, 'utf8')) || [])[1]) || 1080;
         return { code: 0, stderr: '', stdout: JSON.stringify({ streams: [{ codec_type: 'video', codec_name: 'h264', width: Math.round(height * 16 / 9), height }], format: { duration: '12.0' } }) };
       }
-      fs.writeFileSync(last, 'FAKE');
+      // A tool check (`ffmpeg -version`) names no output file.
+      if (!String(last).startsWith('-')) fs.writeFileSync(last, 'FAKE');
       return { code: 0, stdout: '', stderr: '' };
     }
 
@@ -1137,7 +1272,8 @@ describe('clips', function () {
         const seconds = /videos\/555/.test(fs.readFileSync(last, 'utf8')) ? 3600 : 10800;
         return { code: 0, stderr: '', stdout: JSON.stringify({ streams: [{ codec_type: 'video', codec_name: 'h264', width: 1280, height: 720 }, { codec_type: 'audio' }], format: { duration: String(seconds) } }) };
       }
-      fs.writeFileSync(last, 'FAKE');
+      // A tool check (`ffmpeg -version`) names no output file.
+      if (!String(last).startsWith('-')) fs.writeFileSync(last, 'FAKE');
       return { code: 0, stdout: '', stderr: '' };
     }
 
@@ -1351,6 +1487,183 @@ describe('clips', function () {
       logs.length = 0;
       await clips.reclaim();
       assert.ok(logs.some((line) => /reclaiming/.test(line)));
+    });
+  });
+
+  describe('Clips voice', function () {
+    this.timeout(20000);
+    let root;
+    let clips;
+    let runs;
+
+    function pcm (seconds) {
+      return Buffer.alloc(Math.round(seconds * 48000 * 4), 1);
+    }
+
+    async function fakeRun (command, args) {
+      runs.push([command, args]);
+      if (command === 'ffmpeg') {
+        // A tool check (`ffmpeg -version`) names no output file.
+        if (!String(args[args.length - 1]).startsWith('-')) fs.writeFileSync(args[args.length - 1], 'FAKE-' + path.basename(args[args.length - 1]));
+        return { code: 0, stdout: '', stderr: '' };
+      }
+      return { code: 1, stdout: '', stderr: 'unexpected command' };
+    }
+
+    beforeEach(async function () {
+      root = fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-clips-voice-'));
+      runs = [];
+      clips = new Clips({
+        path: root,
+        discord: {},
+        poll: false,
+        refreshOnStart: false,
+        keepMasters: false,
+        minFreeBytes: 0,
+        run: fakeRun,
+        now: () => Date.parse('2026-11-09T20:00:00Z'),
+        createCapture: (opts) => new DiscordVoiceCapture(Object.assign({}, opts, {
+          idleMs: 20,
+          join: async () => ({ receiver: null }),
+          leave: () => {},
+          subscribe: () => null
+        }))
+      });
+      await clips.start();
+    });
+
+    afterEach(async function () {
+      await clips.stop();
+      fs.rmSync(root, { recursive: true, force: true });
+    });
+
+    it('ingests a mixed chunk as an audio clip, names only in public JSON', async function () {
+      const clip = await clips._ingestVoiceChunk({
+        pcm: pcm(0.25),
+        startedAt: Date.parse('2026-11-09T20:00:00Z'),
+        durationMs: 250,
+        speakers: [{ id: '7001', name: 'Ace' }, { id: '7002', name: 'Bix' }],
+        guildId: '1190527980120850493',
+        channelId: '1236721094153732276',
+        channelName: 'PERMAFLEET'
+      });
+      assert.ok(clip);
+      assert.strictEqual(clip.media, 'audio');
+      assert.strictEqual(clip.kind, 'voice');
+      assert.strictEqual(clip.recording.source, 'discord-voice');
+      assert.deepStrictEqual(clip.speakers, [{ name: 'Ace' }, { name: 'Bix' }]);
+      assert.strictEqual(clip.author, 'PERMAFLEET');
+      assert.ok(fs.existsSync(path.join(root, 'media', `${clip.id}.m4a`)));
+      const pub = clips.publicClip(clip);
+      assert.strictEqual(pub.media, 'audio');
+      assert.ok(pub.hasAudio);
+      assert.deepStrictEqual(pub.speakers, [{ name: 'Ace' }, { name: 'Bix' }]);
+      assert.strictEqual(pub.channel, 'PERMAFLEET');
+      assert.ok(pub.proxyUrl.endsWith('/proxy'));
+      const dumped = JSON.stringify(pub);
+      assert.ok(!dumped.includes('7001') && !dumped.includes('7002'), dumped);
+      assert.ok(!dumped.includes('1190527980120850493'), dumped);
+      assert.ok(!dumped.includes('1236721094153732276'), dumped);
+      assert.ok(!/speakerIds|authorId|guildId|channelId/.test(dumped), dumped);
+      const list = await clips.list();
+      assert.strictEqual(list.status.voice, 1);
+      assert.deepStrictEqual(list.status.listening, { listening: false, channel: null });
+      assert.ok(!JSON.stringify(list).includes('7001'));
+    });
+
+    it('refuses listen without a channel, one at a time, idle-leaves, and does not rejoin on start', async function () {
+      await assert.rejects(() => clips.listen({}), /Join a voice channel/);
+      assert.deepStrictEqual(await clips.listen({ guildId: 'g1', channelId: 'c1', channelName: 'PERMAFLEET', by: '7001' }), {
+        listening: true,
+        channel: 'PERMAFLEET',
+        notice: false
+      });
+      assert.deepStrictEqual(clips.consent('7002', true, 'old-notice'), { listening: true, included: false, stale: true }, 'no notice posted: nothing to opt in on');
+      clips._consentMessage = { id: 'notice-2' };
+      assert.deepStrictEqual(clips.consent('7002', true, 'old-notice'), { listening: true, included: false, stale: true }, 'a notice from an earlier recording does not opt in');
+      assert.deepStrictEqual(clips.consent('7002', true, 'notice-2'), { listening: true, included: true });
+      assert.deepStrictEqual(clips.consent('7002', false, 'old-notice'), { listening: true, included: false }, 'opting out works from any notice');
+      await assert.rejects(
+        () => clips.listen({ guildId: 'g1', channelId: 'c2', channelName: 'ops' }),
+        /Already listening in #PERMAFLEET/
+      );
+      clips._capture.setOccupancy(0);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.deepStrictEqual(clips.voiceStatus(), { listening: false, channel: null });
+      await clips.stop();
+      const again = new Clips({
+        path: root,
+        poll: false,
+        refreshOnStart: false,
+        minFreeBytes: 0,
+        createCapture: (opts) => new DiscordVoiceCapture(Object.assign({}, opts, {
+          join: async () => ({ receiver: null }),
+          leave: () => {}
+        }))
+      });
+      await again.start();
+      assert.deepStrictEqual(again.voiceStatus(), { listening: false, channel: null }, 'a restart does not rejoin');
+      await again.stop();
+    });
+
+    it('starts a session project with overlapping voice as overlay segments', async function () {
+      const video = {
+        id: '5001',
+        kind: 'attachment',
+        media: 'video',
+        author: 'Ace',
+        channelName: 'clips',
+        durationMs: 10000,
+        hasAudio: true,
+        proxy: { status: 'ready' },
+        recording: { recordedAt: '2026-11-09T20:00:00.000Z', source: 'filename', confidence: 'high' }
+      };
+      await clips.store.set('/clips/5001', video);
+      await clips._append('clips', '5001');
+      const voice = await clips._ingestVoiceChunk({
+        pcm: pcm(0.5),
+        startedAt: Date.parse('2026-11-09T20:00:02Z'),
+        durationMs: 500,
+        speakers: [{ id: '7001', name: 'Ace' }],
+        channelName: 'PERMAFLEET'
+      });
+      const sessions = await clips.sessions();
+      const session = sessions.find((entry) => entry.clips.some((row) => row.id === '5001'));
+      assert.ok(session);
+      assert.ok(session.voiceCount >= 1);
+      const project = await clips.createProject({
+        name: 'Raid night',
+        sessionId: session.id,
+        segments: [{ clipId: '5001', in: 0, out: 4 }]
+      });
+      const overlay = project.segments.find((segment) => segment.clipId === voice.id);
+      assert.ok(overlay, JSON.stringify(project.segments));
+      assert.strictEqual(overlay.at, 2);
+      assert.strictEqual(overlay.out, 0.5);
+      assert.strictEqual(project.segments[0].clipId, '5001');
+
+      // More voice than a project may hold leaves the extra voice out instead
+      // of refusing the project.
+      for (const second of [4, 6]) {
+        await clips._ingestVoiceChunk({
+          pcm: pcm(0.5),
+          startedAt: Date.parse(`2026-11-09T20:00:0${second}Z`),
+          durationMs: 500,
+          speakers: [{ id: '7001', name: 'Ace' }],
+          channelName: 'PERMAFLEET'
+        });
+      }
+      const fuller = (await clips.sessions()).find((entry) => entry.clips.some((row) => row.id === '5001'));
+      assert.ok(fuller.voiceCount >= 3, `voice chunks: ${fuller.voiceCount}`);
+      const limit = clips.settings.maxRenderSources;
+      clips.settings.maxRenderSources = 2;
+      try {
+        const capped = await clips.createProject({ name: 'Raid night, capped', sessionId: fuller.id, segments: [{ clipId: '5001', in: 0, out: 4 }] });
+        assert.strictEqual(new Set(capped.segments.map((segment) => segment.clipId)).size, 2);
+        assert.strictEqual(capped.segments[0].clipId, '5001', 'supplied segments come first');
+      } finally {
+        clips.settings.maxRenderSources = limit;
+      }
     });
   });
 });

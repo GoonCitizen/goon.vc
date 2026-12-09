@@ -115,6 +115,7 @@ function renderClipsScript (props) {
           if (!library) return;
           library.setAttribute('base', host.getAttribute('data-base') || base);
           library.setAttribute('timeline', host.getAttribute('data-timeline'));
+          library.setAttribute('login', host.getAttribute('data-login') || '/sessions');
           if (params.get('clip')) library.setAttribute('clip', params.get('clip'));
           library.setAttribute('src', host.getAttribute('data-api'));
           library.addEventListener('clipopen', function (event) { setQuery('clip', event.detail.id); });

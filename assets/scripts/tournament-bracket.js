@@ -8,7 +8,8 @@
   const MAX_BEST_OF = 9;
   const NAME_LENGTH = 24;
   const DEFAULT_STORAGE_KEY = 'tournament-bracket';
-  const FONTS_HREF = 'https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap';
+  // Self-hosted (assets/fonts): visitors' addresses never go to a font CDN.
+  const FONTS_HREF = '/fonts/fonts.css';
 
   /* ---------- engine ---------- */
 
@@ -370,6 +371,8 @@
 .unlock p{margin:0;color:var(--dim);font-size:16px}
 .unlock input{flex:1 1 12em;min-height:44px;background:var(--ground);border:1px solid var(--edge);color:var(--bright);font-family:var(--mono);font-size:15px;padding:0 14px}
 .unlock input:focus{outline:none;border-color:var(--cyan)}
+.signin{border:1px solid var(--edge);background:var(--panel);padding:12px 14px;margin:0;color:var(--dim);font-size:16px}
+.signin a{color:var(--cyan)}
 .eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.22em;color:var(--cyan);text-transform:uppercase;margin:0}
 h1{font-family:var(--display);font-weight:900;font-size:clamp(25px,4.2vw,40px);letter-spacing:.03em;line-height:1.08;margin:0;color:var(--bright);text-wrap:balance}
 .sub{color:var(--dim);max-width:68ch;margin:0;font-size:18px}
@@ -456,6 +459,7 @@ select{background:var(--ground);border:1px solid var(--edge);color:var(--bright)
     </div>
     <p class="err" id="unlockErr" role="alert"></p>
   </form>
+  <p class="signin" id="signin" hidden>Anyone can follow this bracket. <a id="signinLink" href="/sessions">Sign in</a> to score games, add players, or seed it.</p>
   <div class="status" id="status" role="status" aria-live="polite"><span class="tag" id="statusTag">BRACKET</span><span class="msg" id="statusMsg"></span></div>
   <div id="board"></div>
   <form class="setup" id="late" hidden>
@@ -637,6 +641,21 @@ select{background:var(--ground);border:1px solid var(--edge);color:var(--bright)
       return !!(this._state && this._state.locked && !this._password);
     }
 
+    /** No changes at all: finished and not unlocked, or signed out. */
+    get _readOnly () {
+      return this._locked || !this._canWrite;
+    }
+
+    get _canWrite () {
+      const viewer = this._state && this._state.viewer;
+      return !viewer || viewer.signedIn === true;
+    }
+
+    get _canModerate () {
+      const viewer = this._state && this._state.viewer;
+      return !viewer || viewer.moderator === true;
+    }
+
     _load () {
       if (!this._storageKey) return null;
       try {
@@ -675,8 +694,10 @@ select{background:var(--ground);border:1px solid var(--edge);color:var(--bright)
         status: saved.status || 'open',
         locked: saved.locked === true || saved.status === 'complete',
         startsAt: saved.startsAt || null,
-        results: saved.results || null
+        results: saved.results || null,
+        viewer: saved.viewer && typeof saved.viewer === 'object' ? saved.viewer : null
       };
+      if (!this._canModerate) this._password = null;
       const textarea = this.shadowRoot.getElementById('players');
       if (this.shadowRoot.activeElement !== textarea) textarea.value = players.join('\n');
       textarea.disabled = false;
@@ -726,6 +747,13 @@ select{background:var(--ground);border:1px solid var(--edge);color:var(--bright)
         this._emit('bracketchange', JSON.parse(JSON.stringify(this._state)));
         return saved;
       } catch (error) {
+        if (error.status === 401 && !this._password) {
+          // Signed out (or the session ended): reload, which turns the
+          // bracket read-only with a sign-in link.
+          this._note(error.message, false, noteId);
+          await this._fetchRecord(true).catch(() => {});
+          return null;
+        }
         if (error.status === 401) {
           this._password = null;
           this._render();
@@ -736,7 +764,7 @@ select{background:var(--ground);border:1px solid var(--edge);color:var(--bright)
           return null;
         }
         this._note(error.message, false, noteId);
-        if (error.status === 409) await this._fetchRecord(true).catch(() => {});
+        if (error.status === 409 || error.status === 403) await this._fetchRecord(true).catch(() => {});
         return null;
       } finally {
         this._busy = false;
@@ -816,7 +844,7 @@ select{background:var(--ground);border:1px solid var(--edge);color:var(--bright)
 
     async _play (id, side) {
       const match = this._view && this._view.byId[id];
-      if (this._locked || !match || (match.status !== 'ready' && match.status !== 'live') || (side !== 0 && side !== 1)) return;
+      if (this._readOnly || !match || (match.status !== 'ready' && match.status !== 'live') || (side !== 0 && side !== 1)) return;
       const champion = this._view.champion;
       const players = [match.a, match.b];
       if (this._src) {
@@ -834,7 +862,7 @@ select{background:var(--ground);border:1px solid var(--edge);color:var(--bright)
     }
 
     _pick (id) {
-      if (this._locked) return;
+      if (this._readOnly || !this._canModerate) return;
       this._picking = this._picking === id ? null : id;
       this._render();
       const first = this._picking && this.shadowRoot.querySelector(`[data-forfeit="${id}"]`);
@@ -848,7 +876,7 @@ select{background:var(--ground);border:1px solid var(--edge);color:var(--bright)
     async _forfeit (id, side) {
       const match = this._view && this._view.byId[id];
       this._picking = null;
-      if (this._locked || !match || (match.status !== 'ready' && match.status !== 'live') || !isForfeit(side)) return this._render();
+      if (this._readOnly || !this._canModerate || !match || (match.status !== 'ready' && match.status !== 'live') || !isForfeit(side)) return this._render();
       const champion = this._view.champion;
       const players = [match.a, match.b];
       const dropped = this._state.players[side ? match.b : match.a];
@@ -886,7 +914,7 @@ select{background:var(--ground);border:1px solid var(--edge);color:var(--bright)
 
     async _undo (id) {
       const match = this._view && this._view.byId[id];
-      if (this._locked || !match || (!match.games.length && match.forfeit === null)) return;
+      if (this._readOnly || !this._canModerate || !match || (!match.games.length && match.forfeit === null)) return;
       if (this._src) {
         await this._send('POST', '/undo', { match: id });
         return;
@@ -905,12 +933,15 @@ select{background:var(--ground);border:1px solid var(--edge);color:var(--bright)
     _render () {
       const $ = (id) => this.shadowRoot.getElementById(id);
       const state = this._state;
-      const locked = this._locked;
+      const locked = this._readOnly;
+      const moderate = this._canModerate;
       if (!this.hasAttribute('eyebrow')) $('eyebrow').textContent = formatLabel(state.format, state.bestOf).replace(' · ', ' // ').toUpperCase();
       else $('eyebrow').textContent = this.getAttribute('eyebrow');
       if (!this.hasAttribute('heading') && state.name) $('heading').textContent = state.name;
       $('meta').textContent = state.startsAt ? formatWhen(state.startsAt) : '';
-      const lockable = !!(this._src && state.locked);
+      const lockable = !!(this._src && state.locked && moderate && this._canWrite);
+      $('signin').hidden = this._canWrite;
+      $('signinLink').setAttribute('href', this.getAttribute('login') || '/sessions');
       $('hdr').classList.toggle('has-lock', lockable);
       $('lock').hidden = !lockable;
       if (!lockable) $('unlock').hidden = true;
@@ -943,12 +974,13 @@ select{background:var(--ground);border:1px solid var(--edge);color:var(--bright)
       const sourceText = (source) => source.winner ? `Winner M${number[source.winner] || '?'}` : `Loser M${number[source.loser] || '?'}`;
 
       const open = (m) => !locked && (m.status === 'ready' || m.status === 'live');
+      const moderated = (m) => moderate && open(m);
       if (this._picking && !(view.byId[this._picking] && open(view.byId[this._picking]))) this._picking = null;
 
       const sideHtml = (m, side) => {
         const player = side ? m.b : m.a;
         const playable = open(m);
-        const picking = playable && this._picking === m.id;
+        const picking = moderated(m) && this._picking === m.id;
         let cls = 'side';
         let label;
         if (player === undefined) {
@@ -973,10 +1005,10 @@ select{background:var(--ground);border:1px solid var(--edge);color:var(--bright)
       const STATE_LABEL = { pending: 'Waiting', ready: 'Ready', live: 'Live', done: 'Final', bye: 'Bye' };
       const matchHtml = (m) => {
         const picking = this._picking === m.id;
-        const undo = (m.games.length || m.forfeit !== null) && !locked && !picking
+        const undo = (m.games.length || m.forfeit !== null) && !locked && moderate && !picking
           ? `<button class="undo" type="button" data-undo="${m.id}" aria-label="${m.forfeit !== null ? 'Undo the DQ' : 'Undo the last game'} in M${number[m.id]}">Undo</button>`
           : '';
-        const dq = open(m)
+        const dq = moderated(m)
           ? `<button class="undo dq" type="button" data-dq="${m.id}" aria-pressed="${picking}" aria-label="${picking ? 'Cancel the DQ' : 'Disqualify a player'} in M${number[m.id]}">${picking ? 'Cancel' : 'DQ'}</button>`
           : '';
         const state = picking ? 'Who dropped?' : m.forfeit !== null ? 'DQ' : (STATE_LABEL[m.status] || '');

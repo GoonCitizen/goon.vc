@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 const fs = require('fs');
 const Key = require('@fabric/core/types/key');
-const passportCore = require('@fabric/core/functions/passport');
+const passportCore = require('@fabric/core/types/passport');
 const Members = require('../services/members');
 
 function jsonResponse (status, body) {

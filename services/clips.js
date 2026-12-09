@@ -17,8 +17,10 @@ const { displayName } = require('../functions/duelLeaderboard');
 const { estimateRecordingTime } = require('../functions/clipRecordingTime');
 const { containerTimeTags, imageTimeTags } = require('../functions/mediaTimeTags');
 const { readAnnouncement, readVod, pickVod, vodFinished } = require('../functions/streamAnnouncements');
-const { groupSessions, clipStartMs, isStill, DEFAULT_GAP_MS } = require('../functions/clipTimeline');
-const { normalizeSegments, buildRenderPlan } = require('../functions/clipRenderPlan');
+const { groupSessions, clipStartMs, isStill, isAudio, DEFAULT_GAP_MS } = require('../functions/clipTimeline');
+const { normalizeSegments, buildRenderPlan, programDurationSeconds } = require('../functions/clipRenderPlan');
+const { DiscordVoiceCapture } = require('../functions/discordVoiceCapture');
+const interchange = require('../functions/clipInterchange');
 
 const BASE = '/services/clips';
 const DISCORD_API = 'https://discord.com/api/v10';
@@ -54,6 +56,13 @@ const STREAM_DEFAULTS = {
   settleMs: 30 * 60 * 1000,
   maxSourceHeight: 720,
   maxDownloadBytes: 8 * 1024 * 1024 * 1024
+};
+const VOICE_DEFAULTS = {
+  enabled: true,
+  chunkMs: 60 * 1000,
+  silenceMs: 3 * 1000,
+  idleMs: 5 * 60 * 1000,
+  maxConcurrent: 1
 };
 
 function sendJson (res, status, body) {
@@ -226,7 +235,15 @@ class Clips {
    * @param {number} [settings.recheckAfterMs] How long before a link clip's source is checked for a better version again.
    * @param {number} [settings.rescanBatch] Clips checked per rescan pass.
    * @param {number} [settings.maxQueuedRenders] Renders waiting at once before new ones are refused.
+   * @param {Object} [settings.voice] Join-when-requested voice capture: `enabled`, `chunkMs`,
+   *   `silenceMs`, `idleMs`, `maxConcurrent` (always 1). `GOON_CLIPS_VOICE=0` turns it off.
+   * @param {Function} [settings.identify] `(req) => name|null`, the signed-in member's display name.
+   * @param {boolean} [settings.requireSignIn] Writes need `identify` to name someone (default true).
+   * @param {Object} [settings.operations] Shared operations gateway (`@fabric/discord`); Clips
+   *   joins through `operations.discord.client`, it never logs in itself.
    * @param {Function} [settings.identify] `async (req) => string|null` — the signed-in member's display name.
+   * @param {string} [settings.siteUrl] Absolute origin for media URLs in exported timelines.
+   * @param {string} [settings.videosPath] Site path of the video pages (`/videos/<project id>`).
    * @param {Function} [settings.log] `(message) => void` progress while polling and building proxies.
    * @param {Function} [settings.run] `(command, args, { onStdout }) => Promise<{ code, stdout, stderr }>`, injected for tests.
    * @param {Function} [settings.fetch] Injected for tests; defaults to global fetch.
@@ -236,6 +253,8 @@ class Clips {
     this.settings = Object.assign({
       path: './stores/clips',
       basePath: '/clips',
+      videosPath: '/videos',
+      siteUrl: null,
       discord: {},
       channels: ['/(^|[^a-z])(clips?|videos?|screenshots?)([^a-z]|$)/'],
       mediaChannels: true,
@@ -278,11 +297,19 @@ class Clips {
       ffprobePath: 'ffprobe',
       ytdlpPath: 'yt-dlp',
       identify: null,
+      // Saving a project, starting a render, editing a clip's timing and
+      // asking Discord for new clips all need a signed-in member (`identify`
+      // answers with their name). Browsing stays open to everyone.
+      requireSignIn: true,
       log: null,
+      operations: null,
       now: () => Date.now()
     }, Object.fromEntries(Object.entries(settings).filter(([, value]) => value !== undefined)));
     this.settings.streams = Object.assign({}, STREAM_DEFAULTS,
       Object.fromEntries(Object.entries(settings.streams || {}).filter(([, value]) => value !== undefined)));
+    this.settings.voice = Object.assign({}, VOICE_DEFAULTS,
+      Object.fromEntries(Object.entries(settings.voice || {}).filter(([, value]) => value !== undefined)));
+    this.settings.voice.maxConcurrent = 1;
     this._resolveToken = this.settings.resolveToken || resolveDiscordToken;
     this.root = path.resolve(this.settings.path);
     this.dirs = {
@@ -303,6 +330,15 @@ class Clips {
     this._lastBackgroundAt = 0;
     this._usageCache = null;
     this._stopped = false;
+    this._capture = null;
+    this._consentMessage = null;
+    this._voiceDiscord = null;
+    this._onGateway = (discord) => this._attachVoice(discord);
+    this._onVoiceEvent = (event) => this._handleVoiceEvent(event);
+  }
+
+  get voiceEnabled () {
+    return this.settings.voice && this.settings.voice.enabled !== false;
   }
 
   async start () {
@@ -346,6 +382,11 @@ class Clips {
         this._rescanTimer.unref();
       }
     }
+    const operations = this.settings.operations;
+    if (this.voiceEnabled && operations) {
+      if (operations.discord) this._attachVoice(operations.discord);
+      else if (typeof operations.on === 'function') operations.on('gateway', this._onGateway);
+    }
     return this;
   }
 
@@ -355,6 +396,10 @@ class Clips {
     if (this._rescanTimer) clearInterval(this._rescanTimer);
     this._timer = null;
     this._rescanTimer = null;
+    await this.leaveVoice({ silent: true }).catch(() => {});
+    this._detachVoice();
+    const operations = this.settings.operations;
+    if (operations && typeof operations.removeListener === 'function') operations.removeListener('gateway', this._onGateway);
     if (this._refreshing) await this._refreshing.catch(() => {});
     if (this._processing) await this._processing.catch(() => {});
     if (this._rescanning) await this._rescanning.catch(() => {});
@@ -362,6 +407,346 @@ class Clips {
     await this._queue.catch(() => {});
     if (this.store) await this.store.stop();
     return this;
+  }
+
+  _voiceClient () {
+    if (this._voiceDiscord && this._voiceDiscord.client) return this._voiceDiscord.client;
+    const operations = this.settings.operations;
+    return operations && operations.discord && operations.discord.client ? operations.discord.client : null;
+  }
+
+  _attachVoice (discord) {
+    if (!discord || this._voiceDiscord === discord) return;
+    this._detachVoice();
+    this._voiceDiscord = discord;
+    if (typeof discord.on === 'function') discord.on('voice', this._onVoiceEvent);
+  }
+
+  _detachVoice () {
+    if (this._voiceDiscord && typeof this._voiceDiscord.removeListener === 'function') {
+      this._voiceDiscord.removeListener('voice', this._onVoiceEvent);
+    }
+    this._voiceDiscord = null;
+  }
+
+  _handleVoiceEvent (event) {
+    if (!this._capture || !this._capture.connected) return;
+    if (event && event.guildId && event.guildId !== this._capture.guildId) return;
+    this._capture.setOccupancy(this._voiceOccupancy(this._capture.guildId, this._capture.channelId));
+  }
+
+  _voiceOccupancy (guildId, channelId) {
+    const client = this._voiceClient();
+    const guild = client && client.guilds && client.guilds.cache && client.guilds.cache.get(guildId);
+    const channel = guild && guild.channels && guild.channels.cache && guild.channels.cache.get(channelId);
+    if (!channel || !channel.members || typeof channel.members.filter !== 'function') return 0;
+    return channel.members.filter((member) => !(member.user && member.user.bot)).size;
+  }
+
+  _voiceName (guildId, userId) {
+    const client = this._voiceClient();
+    const guild = client && client.guilds && client.guilds.cache && client.guilds.cache.get(guildId);
+    const member = guild && guild.members && guild.members.cache && guild.members.cache.get(userId);
+    if (member) return displayName(member, member.user) || 'Unknown pilot';
+    const user = client && client.users && client.users.cache && client.users.cache.get(userId);
+    return displayName(null, user) || 'Unknown pilot';
+  }
+
+  _voiceIsBot (userId) {
+    const client = this._voiceClient();
+    const user = client && client.users && client.users.cache && client.users.cache.get(userId);
+    return Boolean(user && user.bot);
+  }
+
+  _canConnect (guildId, channelId) {
+    const client = this._voiceClient();
+    const guild = client && client.guilds && client.guilds.cache && client.guilds.cache.get(guildId);
+    const channel = guild && guild.channels && guild.channels.cache && guild.channels.cache.get(channelId);
+    const me = guild && guild.members && guild.members.me;
+    if (!channel || !me || typeof channel.permissionsFor !== 'function') return true;
+    try {
+      return Boolean(channel.permissionsFor(me).has('Connect'));
+    } catch (_) {
+      return true;
+    }
+  }
+
+  _makeCapture () {
+    const make = this.settings.createCapture || ((opts) => new DiscordVoiceCapture(opts));
+    const discord = this._voiceDiscord;
+    return make({
+      chunkMs: this.settings.voice.chunkMs,
+      silenceMs: this.settings.voice.silenceMs,
+      idleMs: this.settings.voice.idleMs,
+      now: () => this.settings.now(),
+      join: this.settings.voiceJoin || (discord && typeof discord.joinVoiceReceive === 'function'
+        ? (input) => discord.joinVoiceReceive(input)
+        : undefined),
+      subscribe: this.settings.voiceSubscribe || (discord && typeof discord.subscribeVoiceReceive === 'function'
+        ? (connection, userId) => discord.subscribeVoiceReceive(connection, userId)
+        : undefined),
+      leave: this.settings.voiceLeave || (discord && typeof discord.leaveVoiceReceive === 'function'
+        ? (connection) => discord.leaveVoiceReceive(connection)
+        : undefined),
+      nameOf: (userId) => this._voiceName(this._capture && this._capture.guildId, userId),
+      isBot: (userId) => this._voiceIsBot(userId),
+      onChunk: (chunk) => this._ingestVoiceChunk(chunk),
+      onIdle: () => this.leaveVoice({ reason: 'idle' })
+    });
+  }
+
+  voiceStatus () {
+    const capture = this._capture;
+    if (!capture || !capture.connected) {
+      return { listening: false, channel: null };
+    }
+    return { listening: true, channel: capture.channelName || null };
+  }
+
+  /**
+   * Join the caller's voice channel and record talk. One channel at a time.
+   * Does not rejoin after a restart. Only speakers who opt in are mixed;
+   * `by` (the member who started listen) is opted in.
+   * @param {Object} input `{ guildId, channelId, channelName?, by? }`
+   */
+  async listen (input = {}) {
+    if (!this.voiceEnabled) throw fail(409, 'Voice capture is turned off.');
+    if (this._capture && this._capture.connected) {
+      throw fail(409, `Already listening in #${this._capture.channelName || 'voice'}.`);
+    }
+    const guildId = String(input.guildId || '');
+    const channelId = String(input.channelId || '');
+    const channelName = text(input.channelName, LIMITS.name) || null;
+    const by = input.by ? String(input.by) : '';
+    if (!guildId || !channelId) throw fail(400, 'Join a voice channel first, then run `/clips listen`.');
+    const client = this._voiceClient();
+    if (!client && !this.settings.voiceJoin && !this.settings.createCapture) {
+      throw fail(503, 'The Discord bot is not connected.');
+    }
+    if (!this._canConnect(guildId, channelId)) {
+      throw fail(403, `I can’t connect to #${channelName || 'that channel'}. Grant Connect and try again.`);
+    }
+    const guild = client && client.guilds && client.guilds.cache && client.guilds.cache.get(guildId);
+    this._capture = this._makeCapture();
+    await this._capture.join({
+      client,
+      guildId,
+      channelId,
+      channelName,
+      adapterCreator: guild && guild.voiceAdapterCreator,
+      allowed: by ? [by] : []
+    });
+    this._capture.setOccupancy(this._voiceOccupancy(guildId, channelId));
+    const notice = await this._announceConsent();
+    this._log(`listening in #${channelName || channelId}`);
+    return Object.assign(this.voiceStatus(), { notice });
+  }
+
+  /**
+   * Stop recording and leave. Open chunks flush to the library.
+   * @param {Object} [opts]
+   */
+  async leaveVoice (opts = {}) {
+    if (!this._capture || !this._capture.connected) {
+      this._capture = null;
+      return { listening: false, channel: null, stopped: false };
+    }
+    const capture = this._capture;
+    this._capture = null;
+    const status = await capture.leave();
+    await this._closeConsentNotice();
+    if (!opts.silent && status && status.channel) this._log(`left #${status.channel}${opts.reason === 'idle' ? ' (empty)' : ''}`);
+    return { listening: false, channel: null, stopped: true };
+  }
+
+  /**
+   * Include or drop a speaker while listening. Bots are never recorded.
+   * @param {string} userId
+   * @param {boolean} yes
+   * @returns {{ listening: boolean, included: boolean }}
+   */
+  /**
+   * @param {string} userId
+   * @param {boolean} yes
+   * @param {string} [messageId] the notice whose button was pressed
+   * @returns {{ listening: boolean, included: boolean, stale?: boolean }}
+   */
+  consent (userId, yes, messageId) {
+    if (!this._capture || !this._capture.connected) return { listening: false, included: false };
+    if (this._voiceIsBot(userId)) return { listening: true, included: false };
+    // A Record me press counts only on this recording's notice. A notice left
+    // over from an earlier recording (cleanup can fail) must not opt anyone
+    // into this one. Opting out works from any notice.
+    const notice = this._consentMessage && this._consentMessage.id ? String(this._consentMessage.id) : null;
+    if (yes && (!notice || String(messageId || '') !== notice)) return { listening: true, included: false, stale: true };
+    return { listening: true, included: this._capture.consent(userId, yes) };
+  }
+
+  async _announceConsent () {
+    const capture = this._capture;
+    const client = this._voiceClient();
+    const guild = client && client.guilds && client.guilds.cache && capture && client.guilds.cache.get(capture.guildId);
+    const channel = guild && guild.channels && guild.channels.cache && guild.channels.cache.get(capture.channelId);
+    if (!channel || typeof channel.send !== 'function') return false;
+    try {
+      this._consentMessage = await channel.send({
+        content: 'Recording this channel for the clip library. Talk is published with your display name. Press **Record me** to be included — people who join later must press it too.',
+        allowedMentions: { parse: [] },
+        components: [{
+          type: 1,
+          components: [
+            { type: 2, style: 3, label: 'Record me', custom_id: 'clips:consent:1' },
+            { type: 2, style: 2, label: 'Don’t record me', custom_id: 'clips:consent:0' }
+          ]
+        }]
+      });
+      return true;
+    } catch (error) {
+      this._consentMessage = null;
+      this._log(`could not post the recording notice: ${error && error.message ? error.message : error}`);
+      return false;
+    }
+  }
+
+  async _closeConsentNotice () {
+    const message = this._consentMessage;
+    this._consentMessage = null;
+    if (!message || typeof message.edit !== 'function') return;
+    try {
+      await message.edit({ content: 'Recording stopped.', components: [] });
+    } catch (_) { /* the notice is best-effort */ }
+  }
+
+  /**
+   * @param {Object} chunk `{ pcm, startedAt, durationMs, speakers, guildId, channelId, channelName }`
+   * @private
+   */
+  async _ingestVoiceChunk (chunk) {
+    if (!chunk || !chunk.pcm || !chunk.pcm.length) return null;
+    const bytes = chunk.pcm.length + 2 * 1024 * 1024;
+    if (!(await this._roomForVoice(bytes))) {
+      this._log('voice chunk skipped: disk floor');
+      return null;
+    }
+    const started = new Date(chunk.startedAt || this.settings.now()).toISOString();
+    const names = (chunk.speakers || []).map((row) => text(row && row.name, LIMITS.name) || 'Unknown pilot');
+    const unique = Array.from(new Set(names));
+    const channelName = text(chunk.channelName, LIMITS.name) || null;
+    const author = unique.length === 1 ? unique[0] : (channelName || 'Voice');
+    const id = `v${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
+    const work = path.join(this.dirs.tmp, `${id}-${crypto.randomBytes(3).toString('hex')}`);
+    await fsp.mkdir(work, { recursive: true });
+    try {
+      const encoded = await this._encodeVoice(chunk.pcm, work);
+      await fsp.rename(encoded.m4a, this._mediaPath(id, 'm4a'));
+      await fsp.rename(encoded.thumbs, this._mediaPath(id, 'jpg'));
+      const masterName = `${id}.m4a`;
+      let master = null;
+      if (this.settings.keepMasters && await this._hasMasterRoom()) {
+        await fsp.copyFile(this._mediaPath(id, 'm4a'), path.join(this.dirs.masters, masterName));
+        master = { file: masterName, width: 0, height: 0, bytes: (await fsp.stat(path.join(this.dirs.masters, masterName))).size };
+      }
+      const durationMs = Number(chunk.durationMs) || Math.max(1, Math.round((chunk.pcm.length / 192000) * 1000));
+      const clip = {
+        id,
+        kind: 'voice',
+        media: 'audio',
+        guildId: chunk.guildId || null,
+        guildName: this._voiceGuildName(chunk.guildId),
+        channelId: chunk.channelId || null,
+        channelName,
+        threadName: null,
+        messageId: null,
+        messageUrl: null,
+        authorId: null,
+        author,
+        speakerIds: (chunk.speakers || []).map((row) => String(row.id || '')).filter(Boolean),
+        speakers: unique.map((name) => ({ name })),
+        caption: unique.length ? unique.join(', ') : (channelName ? `#${channelName}` : 'Voice'),
+        filename: `${channelName || 'voice'}-${started.slice(0, 19).replace(/[:T]/g, '')}.m4a`,
+        postedAt: started,
+        durationMs,
+        width: 320,
+        height: 68,
+        hasAudio: true,
+        codec: 'aac',
+        creationTime: started,
+        recording: {
+          recordedAt: started,
+          source: 'discord-voice',
+          zone: 'UTC',
+          confidence: 'high',
+          field: null
+        },
+        override: null,
+        master,
+        proxy: {
+          status: 'ready',
+          attempts: 1,
+          error: null,
+          width: 320,
+          height: 68,
+          thumbs: { every: Math.max(0.1, durationMs / 1000), count: 1, columns: 1, rows: 1, width: 320, height: 68 }
+        },
+        indexedAt: this._iso(),
+        log: [{ at: this._iso(), type: 'voice' }]
+      };
+      await this._exclusive(async () => {
+        await this.store.set(`/clips/${id}`, clip);
+        await this._append('clips', id);
+      });
+      this._log(`voice clip ${id} (${Math.round(durationMs / 1000)}s, ${author})`);
+      return clip;
+    } catch (error) {
+      this._log(`voice chunk failed: ${error && error.message ? error.message : error}`);
+      return null;
+    } finally {
+      await fsp.rm(work, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  _voiceGuildName (guildId) {
+    const client = this._voiceClient();
+    const guild = client && client.guilds && client.guilds.cache && client.guilds.cache.get(guildId);
+    return (guild && guild.name) || null;
+  }
+
+  async _hasMasterRoom () {
+    return this._roomForMasters();
+  }
+
+  async _roomForVoice (extra) {
+    try {
+      const disk = await this._disk();
+      if (disk.free == null) return true;
+      if (disk.free < this._freeTarget(disk) + (Number(extra) || 0)) return false;
+      if (this.settings.maxBytes) {
+        const used = (await this.usage()).used;
+        if (used + (Number(extra) || 0) > this.settings.maxBytes) return false;
+      }
+      return true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  async _encodeVoice (pcm, work) {
+    const raw = path.join(work, 'voice.s16le');
+    const m4a = path.join(work, 'voice.m4a');
+    const thumbs = path.join(work, 'thumbs.jpg');
+    await fsp.writeFile(raw, pcm);
+    await this._run(this.settings.ffmpegPath, [
+      '-y', '-hide_banner', '-nostdin',
+      '-f', 's16le', '-ar', '48000', '-ac', '2', '-i', raw,
+      '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart',
+      m4a
+    ]);
+    await this._run(this.settings.ffmpegPath, [
+      '-y', '-hide_banner', '-nostdin', '-i', m4a,
+      '-filter_complex', 'showwavespic=s=320x68:colors=#88c0d0',
+      '-frames:v', '1', '-q:v', '5', thumbs
+    ]);
+    return { m4a, thumbs };
   }
 
   _iso () {
@@ -1231,6 +1616,20 @@ class Clips {
     return Boolean(file && fs.existsSync(file));
   }
 
+  /**
+   * Local original for a render: a stored master, or the voice AAC on disk.
+   * @param {Object} clip
+   * @returns {string|null}
+   */
+  _clipSourcePath (clip) {
+    if (this._hasMaster(clip)) return this._masterPath(clip);
+    if (isAudio(clip)) {
+      const file = this._mediaPath(clip.id, 'm4a');
+      if (fs.existsSync(file)) return file;
+    }
+    return null;
+  }
+
   async _roomForMasters () {
     if (!this.settings.minFreeBytes && !this.settings.maxBytes) return true;
     try {
@@ -1482,6 +1881,7 @@ class Clips {
       .sort((a, b) => String(a.postedAt || '').localeCompare(String(b.postedAt || '')));
     let changed = 0;
     for (const clip of clips) {
+      if (clip.kind === 'voice' || (clip.recording && clip.recording.source === 'discord-voice')) continue;
       const recording = await this._dateRecording(clip, {
         timeTags: clip.timeTags,
         creationTime: clip.creationTime,
@@ -1755,11 +2155,16 @@ class Clips {
     const start = clipStartMs(clip);
     const ready = clip.proxy && clip.proxy.status === 'ready';
     const still = isStill(clip);
+    const audio = isAudio(clip);
+    const speakers = Array.isArray(clip.speakers)
+      ? clip.speakers.map((row) => ({ name: text(row && row.name, LIMITS.name) || 'Unknown pilot' }))
+      : null;
     return {
       id: clip.id,
       kind: clip.kind,
-      media: still ? 'image' : 'video',
+      media: still ? 'image' : (audio ? 'audio' : 'video'),
       author: clip.author,
+      speakers,
       guild: clip.guildName,
       channel: clip.channelName,
       thread: clip.threadName || null,
@@ -1772,7 +2177,7 @@ class Clips {
       durationMs: still ? this._stillMs() : clip.durationMs,
       width: clip.width,
       height: clip.height,
-      hasAudio: clip.hasAudio,
+      hasAudio: audio ? true : clip.hasAudio,
       master: this._hasMaster(clip) ? { width: clip.master.width, height: clip.master.height } : null,
       recordedAt: Number.isFinite(start) ? new Date(start).toISOString() : null,
       recording: clip.recording,
@@ -1830,8 +2235,10 @@ class Clips {
         failed: count('failed'),
         linksOnly: count('skipped'),
         screenshots: clips.filter(isStill).length,
+        voice: clips.filter(isAudio).length,
         vods: clips.filter((clip) => clip.stream).length,
         streams,
+        listening: this.voiceStatus(),
         disk: {
           used: disk.used,
           free: disk.free,
@@ -1845,6 +2252,11 @@ class Clips {
         }
       }),
       stills: { seconds: this._stillMs() / 1000, maxSeconds: this.settings.maxStillSeconds },
+      limits: {
+        segments: this.settings.maxSegments,
+        sources: this.settings.maxRenderSources,
+        seconds: this.settings.maxRenderSeconds
+      },
       channels,
       clips: clips
         .sort((a, b) => String(b.postedAt).localeCompare(String(a.postedAt)))
@@ -1924,13 +2336,23 @@ class Clips {
       sessionId: project.sessionId || null,
       revision: project.revision,
       segments: project.segments.length,
-      durationMs: Math.round(project.segments.reduce((sum, s) => sum + (s.out - s.in), 0) * 1000),
+      durationMs: Math.round(programDurationSeconds(project.segments) * 1000),
       createdAt: project.createdAt,
       createdBy: project.createdBy || null,
       updatedAt: project.updatedAt,
       updatedBy: project.updatedBy || null,
-      renders: (project.renders || []).length
+      renders: (project.renders || []).length,
+      videoPath: `${this._videosBase()}/${project.id}`
     };
+  }
+
+  _videosBase () {
+    return String(this.settings.videosPath || '/videos').replace(/\/+$/, '');
+  }
+
+  _absolute (pathname) {
+    const origin = String(this.settings.siteUrl || '').replace(/\/+$/, '');
+    return origin ? `${origin}${pathname}` : pathname;
   }
 
   async _playableClips () {
@@ -1963,8 +2385,201 @@ class Clips {
       notes: project.notes || '',
       segments: project.segments,
       renders,
+      exports: Object.values(interchange.FORMATS).map((spec) => ({
+        format: spec.id,
+        label: spec.label,
+        editors: spec.editors,
+        ext: spec.ext,
+        url: `${BASE}/projects/${project.id}/export?format=${spec.id}`
+      })),
       log: project.log
     });
+  }
+
+  // ------------------------------------------------------- interchange
+
+  /**
+   * The file an editor should use for a clip: the stored master, else the
+   * voice recording, else the proxy (a link clip without a master).
+   * @returns {{ file: string, ext: string, type: string }|null}
+   */
+  _mediaFile (clip) {
+    const TYPES = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', mkv: 'video/x-matroska', webm: 'video/webm', avi: 'video/x-msvideo', m4a: 'audio/mp4', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
+    const pick = (file) => {
+      const ext = path.extname(file).slice(1).toLowerCase() || 'bin';
+      return { file, ext, type: TYPES[ext] || 'application/octet-stream' };
+    };
+    if (this._hasMaster(clip)) return pick(this._masterPath(clip));
+    if (isAudio(clip)) {
+      const voice = this._mediaPath(clip.id, 'm4a');
+      return fs.existsSync(voice) ? pick(voice) : null;
+    }
+    if (!clip.proxy || clip.proxy.status !== 'ready') return null;
+    return pick(this._mediaPath(clip.id, isStill(clip) ? 'preview.jpg' : 'mp4'));
+  }
+
+  /** A public clip plus the media name and URL exported timelines use. */
+  _interchangeClip (clip) {
+    const media = this._mediaFile(clip);
+    const ext = media ? media.ext : (isAudio(clip) ? 'm4a' : isStill(clip) ? 'jpg' : 'mp4');
+    return Object.assign(this.publicClip(clip), {
+      mediaName: `goon-${clip.id}.${ext}`,
+      mediaUrl: this._absolute(`${BASE}/${clip.id}/media`)
+    });
+  }
+
+  /**
+   * A project as a timeline file for another editor.
+   * @param {string} id
+   * @param {string} format `otio` | `edl` | `xmeml` | `fcpxml`
+   * @returns {Promise<{ body: string, type: string, filename: string }>}
+   */
+  async exportProject (id, format) {
+    const project = await this.getProject(id);
+    if (!project) throw fail(404, 'No such project.');
+    const clipsById = {};
+    for (const clipId of new Set(project.segments.map((segment) => segment.clipId))) {
+      const clip = await this.getClip(clipId);
+      if (clip) clipsById[clipId] = this._interchangeClip(clip);
+    }
+    return interchange.exportProject(format, project, clipsById, {
+      fps: this.settings.renderFps,
+      width: this.settings.renderWidth,
+      height: this.settings.renderHeight,
+      projectUrl: this._absolute(`${this._videosBase()}/${project.id}`)
+    });
+  }
+
+  /**
+   * Read a timeline file from another editor into a new project, or into a
+   * new revision of an existing one.
+   * @param {Object} input `{ content, filename?, format?, name?, fps?, revision?, sessionId? }`
+   * @param {string} [by]
+   * @param {string} [projectId]
+   * @returns {Promise<{ project: Object, format: string, warnings: string[] }>}
+   */
+  async importProject (input = {}, by, projectId = null) {
+    const playable = await this._playableClips();
+    const clipsById = {};
+    for (const [id, clip] of Object.entries(playable)) clipsById[id] = this._interchangeClip(clip);
+    const parsed = interchange.importProject(input.content, clipsById, {
+      filename: input.filename,
+      format: input.format,
+      fps: input.fps || this.settings.renderFps,
+      maxStillSeconds: this.settings.maxStillSeconds
+    });
+    const imported = { format: parsed.format, filename: input.filename ? text(input.filename, LIMITS.name) : null, skipped: parsed.warnings.length };
+    let project;
+    if (projectId) {
+      project = await this.saveProject(projectId, { segments: parsed.segments, revision: input.revision, imported }, by);
+    } else {
+      const fallback = input.filename ? String(input.filename).replace(/\.[A-Za-z0-9]{1,8}$/, '') : 'Imported timeline';
+      const name = text(input.name, LIMITS.name) || text(parsed.name, LIMITS.name) || text(fallback, LIMITS.name);
+      project = await this.createProject({
+        name: name.length >= 2 ? name : 'Imported timeline',
+        sessionId: input.sessionId,
+        segments: parsed.segments,
+        imported
+      }, by);
+    }
+    return { project, format: parsed.format, warnings: parsed.warnings };
+  }
+
+  // ------------------------------------------------------- videos
+
+  /** The newest render of a project, and its newest finished one. */
+  async _projectRenders (project) {
+    const renders = [];
+    for (const id of (project.renders || []).slice(-20)) {
+      const render = await this.store.get(`/renders/${id}`);
+      if (render) renders.push(render);
+    }
+    renders.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const latest = renders[0] || null;
+    const finished = renders.find((render) => render.status === 'complete') || null;
+    return { latest, finished };
+  }
+
+  /**
+   * Every project as a video: a draft until a render of its current
+   * revision finishes.
+   * @param {Object} project
+   */
+  async _videoCard (project) {
+    const { latest, finished } = await this._projectRenders(project);
+    const current = latest && latest.revision === project.revision ? latest : null;
+    let status = 'draft';
+    if (finished && finished.revision === project.revision) status = 'rendered';
+    else if (current && (current.status === 'queued' || current.status === 'running')) status = 'rendering';
+    let poster = null;
+    const first = project.segments.find((segment) => segment.at === undefined) || project.segments[0];
+    if (first) {
+      const clip = await this.getClip(first.clipId);
+      const pub = clip ? this.publicClip(clip) : null;
+      if (pub && pub.thumbsUrl) poster = { clipId: pub.id, url: pub.thumbsUrl, thumbs: pub.proxy.thumbs, at: first.in || 0, media: pub.media };
+    }
+    const pilots = [];
+    for (const clipId of new Set(project.segments.map((segment) => segment.clipId))) {
+      const clip = await this.getClip(clipId);
+      for (const name of clip ? (Array.isArray(clip.speakers) && clip.speakers.length ? clip.speakers.map((row) => row && row.name) : [clip.author]) : []) {
+        if (name && !pilots.includes(name)) pilots.push(text(name, LIMITS.name));
+      }
+    }
+    return Object.assign(this._projectSummary(project), {
+      status,
+      progress: status === 'rendering' ? current.progress || 0 : null,
+      video: finished ? this._publicRender(finished) : null,
+      poster,
+      pilots: pilots.slice(0, 12),
+      editPath: `${String(this.settings.basePath).replace(/\/+$/, '')}/projects/${project.id}`
+    });
+  }
+
+  async listVideos () {
+    const out = [];
+    for (const id of await this._list('projects')) {
+      const project = await this.getProject(id);
+      if (project) out.push(await this._videoCard(project));
+    }
+    return out.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  }
+
+  /** One video: the card, the program, and the clips it plays (for the draft preview). */
+  async getVideo (id) {
+    const project = await this.getProject(id);
+    if (!project) return null;
+    const clips = {};
+    for (const clipId of new Set(project.segments.map((segment) => segment.clipId))) {
+      const clip = await this.getClip(clipId);
+      if (clip) clips[clipId] = this.publicClip(clip);
+    }
+    // The card's summary counts segments; the program itself wins here.
+    return Object.assign(await this._videoCard(project), await this.publicProject(project), { clips });
+  }
+
+  /**
+   * @param {Object} input `{ name, sessionId?, notes?, segments? }`
+   * @param {string} [by]
+   */
+  async _voiceOverlaysForSession (sessionId) {
+    const sessions = await this.sessions();
+    const session = sessions.find((entry) => entry.id === sessionId);
+    if (!session) return [];
+    const start = Date.parse(session.startsAt);
+    const overlays = [];
+    for (const clip of session.clips || []) {
+      if (!isAudio(clip) || !clip.proxyUrl || !(clip.durationMs > 0)) continue;
+      const at = Math.max(0, (Date.parse(clip.recordedAt) - start) / 1000);
+      overlays.push({
+        clipId: clip.id,
+        in: 0,
+        out: clip.durationMs / 1000,
+        audio: 'on',
+        volume: 1,
+        at
+      });
+    }
+    return overlays;
   }
 
   /**
@@ -1974,7 +2589,26 @@ class Clips {
   async createProject (input = {}, by) {
     const name = text(input.name, LIMITS.name);
     if (name.length < 2) throw fail(400, 'A project needs a name.');
-    const segments = await this._segments(input.segments);
+    const raw = Array.isArray(input.segments) ? input.segments.slice() : [];
+    if (input.sessionId) {
+      // The session's voice goes in as overlays, within what a project may
+      // hold: segments the caller supplied come first, and voice that would
+      // break a limit is left out instead of refusing the whole project.
+      const overlays = await this._voiceOverlaysForSession(input.sessionId);
+      const sources = new Set(raw.map((segment) => segment && segment.clipId).filter(Boolean));
+      const hasPicture = raw.some((segment) => segment && segment.at === undefined);
+      const maxSeconds = this.settings.maxRenderSeconds;
+      for (const overlay of overlays) {
+        if (raw.length >= this.settings.maxSegments) break;
+        if (sources.has(overlay.clipId)) continue;
+        if (sources.size >= this.settings.maxRenderSources) break;
+        // With no picture, the film is as long as its voice.
+        if (!hasPicture && overlay.at + (overlay.out - overlay.in) > maxSeconds) continue;
+        raw.push(overlay);
+        sources.add(overlay.clipId);
+      }
+    }
+    const segments = await this._segments(raw);
     return this._exclusive(async () => {
       let id;
       do { id = crypto.randomBytes(5).toString('hex'); } while (await this.store.get(`/projects/${id}`));
@@ -1991,7 +2625,7 @@ class Clips {
         updatedAt: now,
         updatedBy: by || null,
         renders: [],
-        log: [Object.assign({ at: now, type: 'create', revision: 1, segments: segments.length }, by ? { by } : {})]
+        log: [Object.assign({ at: now, type: input.imported ? 'import' : 'create', revision: 1, segments: segments.length }, input.imported ? { imported: input.imported } : {}, by ? { by } : {})]
       };
       await this.store.set(`/projects/${id}`, project);
       await this._append('projects', id);
@@ -2044,7 +2678,7 @@ class Clips {
       project.revision += 1;
       project.updatedAt = now;
       project.updatedBy = by || null;
-      project.log.push(Object.assign({ at: now, type: 'save', revision: project.revision, changed, segments: project.segments.length }, by ? { by } : {}));
+      project.log.push(Object.assign({ at: now, type: input.imported ? 'import' : 'save', revision: project.revision, changed, segments: project.segments.length }, input.imported ? { imported: input.imported } : {}, by ? { by } : {}));
       await this.store.set(`/projects/${id}`, project);
       return this.publicProject(project);
     });
@@ -2056,9 +2690,11 @@ class Clips {
    * @returns {Promise<Object|null>}
    */
   async page (pathname) {
-    const base = `${String(this.settings.basePath).replace(/\/+$/, '')}/projects/`.toLowerCase();
     const clean = String(pathname || '').replace(/\/+$/, '');
-    if (clean.toLowerCase().indexOf(base) !== 0) return null;
+    const lower = clean.toLowerCase();
+    const bases = [`${String(this.settings.basePath).replace(/\/+$/, '')}/projects/`, `${this._videosBase()}/`].map((base) => base.toLowerCase());
+    const base = bases.find((prefix) => lower.indexOf(prefix) === 0);
+    if (!base) return null;
     const project = await this.getProject(clean.slice(base.length));
     if (!project) return null;
     const summary = this._projectSummary(project);
@@ -2139,7 +2775,7 @@ class Clips {
         createdBy: by || null,
         startedAt: null,
         completedAt: null,
-        durationMs: Math.round(project.segments.reduce((sum, s) => sum + (s.out - s.in), 0) * 1000),
+        durationMs: Math.round(programDurationSeconds(project.segments) * 1000),
         bytes: null,
         error: null
       };
@@ -2179,11 +2815,11 @@ class Clips {
         if (!clip) throw new Error(`Clip ${clipId} is gone`);
         clips.push(clip);
       }
-      const remote = clips.filter((clip) => !this._hasMaster(clip));
+      const remote = clips.filter((clip) => !this._clipSourcePath(clip));
       const urls = remote.length ? await this._freshUrls(remote, this._token()) : new Map();
       const byId = {};
       for (const clip of clips) {
-        const file = this._hasMaster(clip) ? this._masterPath(clip) : await this._fetchOriginal(clip, urls.get(clip.id), path.join(work, clip.id));
+        const file = this._clipSourcePath(clip) || await this._fetchOriginal(clip, urls.get(clip.id), path.join(work, clip.id));
         byId[clip.id] = Object.assign({}, clip, { path: file });
       }
       const srtPath = this.settings.renderCredits ? path.join(work, 'sources.srt') : undefined;
@@ -2229,6 +2865,46 @@ class Clips {
   }
 
   // ---------------------------------------------------------------- HTTP
+
+  /**
+   * A timeline upload: the raw file as the request body (any type but JSON,
+   * which the site's parser caps far below a timeline), with `filename`,
+   * `name`, `format`, `fps`, and `revision` in the query; or a small JSON
+   * `{ content, ... }`.
+   * @private
+   */
+  async _importBody (req) {
+    const query = new URL(req.originalUrl || req.url, 'http://localhost').searchParams;
+    const fromQuery = {
+      filename: query.get('filename') || undefined,
+      name: query.get('name') || undefined,
+      format: query.get('format') || undefined,
+      fps: query.get('fps') ? Number(query.get('fps')) : undefined,
+      revision: query.get('revision') ? Number(query.get('revision')) : undefined,
+      sessionId: query.get('session') || undefined
+    };
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    if (typeof body.content === 'string') {
+      return Object.assign({}, fromQuery, Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined && value !== null)));
+    }
+    if (typeof req.on !== 'function' || req.readableEnded) throw fail(400, 'Send the timeline file as the request body.');
+    const chunks = [];
+    let size = 0;
+    await new Promise((resolve, reject) => {
+      req.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > interchange.MAX_IMPORT_BYTES) {
+          reject(fail(413, 'Timeline files can be at most 2 MB.'));
+          req.destroy();
+          return;
+        }
+        chunks.push(chunk);
+      });
+      req.on('end', resolve);
+      req.on('error', reject);
+    });
+    return Object.assign(fromQuery, { content: Buffer.concat(chunks).toString('utf8') });
+  }
 
   /**
    * Stream a file with HTTP Range support (video seeking).
@@ -2281,6 +2957,31 @@ class Clips {
       this._refreshInBackground({ throttle: true });
       return [202, { refreshing: true }];
     }
+    if (first === 'videos') {
+      if (parts.length === 1 && read) return [200, { videos: await this.listVideos() }];
+      if (parts.length === 2 && read) {
+        const video = await this.getVideo(second);
+        if (!video) throw fail(404, 'No such video.');
+        return [200, video];
+      }
+      throw fail(parts.length > 2 ? 404 : 405, parts.length > 2 ? 'Not found' : 'Method not allowed');
+    }
+    if (first === 'projects' && parts.length === 2 && second === 'import') {
+      if (method !== 'POST') throw fail(405, 'Method not allowed');
+      const result = await this.importProject(await this._importBody(req), by);
+      return [201, result];
+    }
+    if (first === 'projects' && parts.length === 3 && (third === 'import' || third === 'export')) {
+      if (third === 'export') {
+        if (!read) throw fail(405, 'Method not allowed');
+        const format = new URL(req.originalUrl || req.url, 'http://localhost').searchParams.get('format') || 'otio';
+        const file = await this.exportProject(second, format);
+        return { body: file.body, type: file.type, headers: { 'Content-Disposition': `attachment; filename="${file.filename}"`, 'Cache-Control': 'no-store' } };
+      }
+      if (method !== 'POST') throw fail(405, 'Method not allowed');
+      if (!await this.getProject(second)) throw fail(404, 'No such project.');
+      return [200, await this.importProject(await this._importBody(req), by, second)];
+    }
     if (first === 'projects') {
       if (parts.length === 1) {
         if (read) return [200, { projects: await this.listProjects() }];
@@ -2322,19 +3023,25 @@ class Clips {
       if (read) return [200, this.publicClip(clip)];
       if (method === 'PATCH') return [200, await this.setOverride(first, body, by)];
     }
+    if (parts.length === 2 && read && second === 'media') {
+      const media = this._mediaFile(clip);
+      if (!media) throw fail(404, 'This clip has no media on this server yet.');
+      return { file: media.file, type: media.type, headers: { 'Content-Disposition': `attachment; filename="goon-${clip.id}.${media.ext}"` } };
+    }
     if (parts.length === 2 && read && (second === 'proxy' || second === 'thumbs')) {
       if (!clip.proxy || clip.proxy.status !== 'ready') throw fail(404, 'This clip has no proxy yet.');
       if (second === 'thumbs') return { file: this._mediaPath(clip.id, 'jpg'), type: 'image/jpeg' };
-      return isStill(clip)
-        ? { file: this._mediaPath(clip.id, 'preview.jpg'), type: 'image/jpeg' }
-        : { file: this._mediaPath(clip.id, 'mp4'), type: 'video/mp4' };
+      if (isStill(clip)) return { file: this._mediaPath(clip.id, 'preview.jpg'), type: 'image/jpeg' };
+      if (isAudio(clip)) return { file: this._mediaPath(clip.id, 'm4a'), type: 'audio/mp4' };
+      return { file: this._mediaPath(clip.id, 'mp4'), type: 'video/mp4' };
     }
     throw fail(parts.length > 2 ? 404 : 405, parts.length > 2 ? 'Not found' : 'Method not allowed');
   }
 
   /**
-   * Express middleware for `/services/clips/*`. Open to everyone; changes carry
-   * the signed-in member's display name when there is one.
+   * Express middleware for `/services/clips/*`. Anyone may browse; every
+   * change (projects, renders, clip timing, a Discord check) needs a
+   * signed-in member and carries their display name.
    * @returns {Function}
    */
   middleware () {
@@ -2345,12 +3052,27 @@ class Clips {
       const parts = pathname.slice(BASE.length).split('/').filter(Boolean);
       Promise.resolve().then(async () => {
         const read = method === 'GET' || method === 'HEAD';
-        const by = !read && typeof this.settings.identify === 'function'
+        // Writes always ask who is signed in; of the reads, only the library
+        // does (so the page can offer Save or a sign-in link).
+        const ask = !read || (!parts.length && method === 'GET');
+        const by = ask && typeof this.settings.identify === 'function'
           ? await Promise.resolve(this.settings.identify(req)).catch(() => null)
           : null;
+        if (!read && !by && this.settings.requireSignIn !== false) {
+          throw fail(401, 'Sign in to save projects, render, or change clips.');
+        }
+        if (!parts.length && read) {
+          return [200, Object.assign(await this.list(), { viewer: { signedIn: !!by, name: by || null } })];
+        }
         return this._route(req, res, method, parts, by || null);
       }).then((result) => {
         if (Array.isArray(result)) return sendJson(res, result[0], result[1]);
+        if (typeof result.body === 'string') {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', result.type);
+          for (const [name, value] of Object.entries(result.headers || {})) res.setHeader(name, value);
+          return res.end(result.body);
+        }
         return this._sendFile(req, res, result.file, result.type, result.headers);
       }).catch((error) => {
         if (res.headersSent) return res.destroy();

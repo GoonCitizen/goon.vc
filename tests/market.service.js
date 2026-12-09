@@ -10,10 +10,10 @@ const bitcoin = require('bitcoinjs-lib');
 const Key = require('@fabric/core/types/key');
 const Federation = require('@fabric/core/types/federation');
 const Message = require('@fabric/core/types/message');
-const { decodeFabricUri } = require('@fabric/core/functions/fabricUri');
+const { decodeFabricUri } = require('@fabric/core/types/message');
 const { readMailboxFetch } = require('@fabric/core/types/delegation');
 const { fabricPubkey } = require('../functions/accountKey');
-const { deriveAccount } = require('@fabric/core/functions/accountKeys');
+const { deriveAccount } = require('@fabric/core/types/key').Accounts;
 const Market = require('../services/market');
 const { createHubList } = require('../functions/hubApiProxy');
 const { signFrame } = require('../functions/fabricFederation');
@@ -302,14 +302,20 @@ describe('Market service', function () {
     assert.strictEqual(detail.body.replies[0].body, '@Drake Fan still available?');
     const text = JSON.stringify([catalog.body, detail.body]);
     assert.ok(!text.includes(SELLER_DISCORD) && !text.includes(REPLIER_DISCORD), 'no Discord user ids');
-    const seller = await members.resolve(`discord:${SELLER_DISCORD}`);
-    assert.strictEqual(seller.accounts[0].via, 'directory');
-    assert.ok(!text.includes(seller.id), 'no member ids');
+    assert.strictEqual(await members.resolve(`discord:${SELLER_DISCORD}`), null, 'a forum mirror does not create a member');
 
     w.threads.get(THREAD).name = 'WTS Cutlass Black LTI (price drop)';
     await market.syncForum();
     const again = await route(market, 'GET', `/services/market/listings/${listing.id}`);
     assert.strictEqual(again.body.title, 'WTS Cutlass Black LTI (price drop)');
+
+    assert.strictEqual(market.listings.get(listing.id).seller, null);
+    const author = await members.memberFor(`discord:${SELLER_DISCORD}`, { create: true, displayName: 'Drake Fan' });
+    await market.syncForum();
+    assert.strictEqual(market.listings.get(listing.id).seller, author.id, 'the forum author owns the listing once they sign in');
+    assert.strictEqual(market.listings.get(listing.id).sellerAccount, null);
+    const mine = await route(market, 'GET', `/services/market/listings/${listing.id}`);
+    assert.ok(!JSON.stringify(mine.body).includes(SELLER_DISCORD), 'still no Discord user ids');
   });
 
   it('does not mirror a forum everyone cannot view', async function () {
@@ -351,13 +357,18 @@ describe('Market service', function () {
 
   it('turns site edits of hand-written posts into tags plus an update reply, keeping site values', async function () {
     await boot();
+    const seller = await members.memberFor(`discord:${SELLER_DISCORD}`, {
+      create: true,
+      via: 'oauth',
+      displayName: 'Drake Fan'
+    });
     w.addThread(
       { id: THREAD, name: 'Paint pack', owner_id: SELLER_DISCORD, applied_tags: [TAGS[1].id] },
       { author: { id: SELLER_DISCORD, username: 'drake_fan' }, content: 'Price: 100k sats' }
     );
     await market.syncForum({ archived: true });
     const id = market.threads.get(THREAD);
-    const seller = await members.resolve(`discord:${SELLER_DISCORD}`);
+    assert.strictEqual(market.listings.get(id).seller, seller.id);
     const res = await route(market, 'PATCH', `/services/market/listings/${id}`, { as: seller, body: { price: '150k sats', status: 'sold' } });
     assert.strictEqual(res.status, 200, JSON.stringify(res.body));
     await settle(market);
