@@ -32,7 +32,7 @@ Public does not listen (the Fabric relay only dials out). Org mode
 signatures through the core federation helpers; it never holds a buyer's or
 seller's key, and the coins sit in a vault the Hub watches. The one Discord gateway client is the metrics bot
 below (non-privileged intents unless the Fabric relay, the Market forum mirror, or campaigns are configured, `autoCommands: false`); it never answers chat,
-only the `/idlerpg`, `/1v1`, `/vote`, `/market`, `/rsi`, `/hangar`, `/clips`, `/goon`, `/agent`, and `/help` application commands, and DMs only when a command starts it: inside a setup
+only the `/idlerpg`, `/1v1`, `/vote`, `/qualify`, `/lookup`, `/market`, `/rsi`, `/hangar`, `/clips`, `/goon`, `/agent`, and `/help` application commands, and DMs only when a command starts it: inside a setup
 script a server admin started with `/goon setup` (or `/goon council`, `embassy`,
 `permafleet`, `voice`, `roles`, which also create those channels and Prospect ranks on the admin's server
 when the bot may and the admin is one of the org's officers on record), the hangar walkthrough a member started with `/hangar guide`,
@@ -372,10 +372,23 @@ is the PDC Loadout Lab: Perseus and Polaris point-defense planning numbers,
 labeled unverified. The Navigator (`/resources/navigator`) plans quantum
 travel from a Star Citizen Wiki starmap snapshot (`assets/tool-scripts/navigator.json`):
 system jump first, then a planet, moon, or point, with time and fuel for the
-drive and tank, and a refuel where the place has vehicle services. Add a tool by listing it on `tools` in `GoonSPA`
+drive and tank, and a refuel where the place has vehicle services. Two tools
+are Kersa's, posted on the G00N SQUAD Discord and ported in (ids prefixed,
+CSS scoped, no outside fonts; credit kept on the page): the Headhunters Rep
+Ledger (`/resources/headhunters-rep-ledger`, Star Citizen Wiki 4.10.1
+mission data, rep kept in `localStorage`) and the PERMAFLEET Org Chart
+(`/resources/permafleet-org-chart`, a roster per unit in `localStorage`,
+export/import as JSON, imports validated). Add a tool by listing it on `tools` in `GoonSPA`
 (`id`, `name`, `html`, `css`, `script`) and keeping its stylesheet scoped to
 `.tool-sheet`. `/resources/gooncitizen` describes the
-GoonCitizen desktop app. `/resources/1v1-leaderboard` is the 1v1 dogfight ladder
+GoonCitizen desktop app. `/resources/passport` (`Resources.renderPassport`)
+offers the Fabric Passport browser extension as a ZIP (Load unpacked) and a
+signed CRX (extension id `passportExtensionId`; Chrome on Windows and macOS
+won't install an off-store CRX, and the page says so), from
+`assets/downloads/passport/index.json`. The index opens with a **hero**
+highlight (`resourcesHero` in `GoonSPA`: `{ eyebrow, name, path, tagline,
+summary, image, openLabel, links }`; `null` highlights Passport, `false`
+shows none) above the cards. `/resources/1v1-leaderboard` is the 1v1 dogfight ladder
 synced from the pinned `# LEADERBOARD` message in G00N SQUAD #1v1-challenges
 (`services/leaderboard.js`, Fabric Store `stores/leaderboard`,
 `GOON_LEADERBOARD_STORE`; parser `functions/duelLeaderboard.js`). Discord REST
@@ -387,10 +400,15 @@ items come along. `GET /services/leaderboards/1v1` returns names and ranks only
 — never Discord ids. The bot needs View Channel + Read Message History there
 and the Message Content intent. The top 10 also shows on the squadron pages in
 `GoonSPA` `leaderboardSquadrons` (BRAVO SQUADRON). `npm run build:downloads` copies the latest builds from
-`../star-citizen-live` into `assets/downloads/gooncitizen/` (binaries gitignored —
-over GitHub's 100 MB limit; only `index.json` is tracked) and the page renders
-buttons + sha256 from that manifest. Interim only: future builds publish to the
+`../star-citizen-live` into `assets/downloads/gooncitizen/` and the Passport
+ZIP and CRX from `../fabric-browser-extension/zip` (`PASSPORT_ROOT`;
+`fabric-passport-v<version>.zip|crx`) into `assets/downloads/passport/`
+(`npm run build:downloads -- passport` for one product). Binaries are
+gitignored (GoonCitizen's are over GitHub's 100 MB limit; only `index.json`
+is tracked), so a deploy runs it on the server; each page renders buttons +
+sha256 from its manifest and disables a download the server can't serve. Interim only: future builds publish to the
 Fabric network.
+**Qualifications** (staged): `/lessons` is a scrolling guide (each lesson fades in, with a progress bar) ending in Take the Test buttons for `/qualifications/<id>` (infantry, dogfighting, leadership; `/qualifications` lists them). Content is `contracts/qualifications.json`: `lessons` follow what remaeus and the officers posted (spec0ps' TURTLE BRIGADE doctrine, BRAVO SQUADRON reviews, #getting-started, PERMAFLEET radio codes, the PERMAFLEET SOP Google Doc, and the G00N Flight Manual "Dogfighting 101"); each test draws `count` questions at random and shuffles the choices (`components/QualificationsPage.js`). Signed out, the page is a practice run graded in the browser. Signed in, it is graded and recorded by `services/qualifications.js` (Fabric Store `stores/qualifications`, `GOON_QUALIFICATIONS_STORE`; `GOON_QUALIFICATIONS=0` turns it off): `POST /services/qualifications/<test>/sessions` draws questions without their answers (sessions live 30 minutes, in memory), `POST …/sessions/<id> { answers }` grades, `GET …/mine` returns the member's results. Results are kept per member id, or per `discord:<id>` for someone who has only used the bot, and read back across every account a member holds (attempts, best, first pass). `/qualify test` (servers and the bot's DMs) runs the same test privately, one question per message update with A–D buttons (`qual:<session>:<n>:<choice>`), and shows each miss with its explanation. `/lookup [user] [handle]` shows a member's proven RSI handles (citizen page, display name, main org) and each test passed, attempted, or not taken; the caller's own hangar ship count is shown only to them. Neither command creates a member. Tests: `tests/qualifications.js`.
 `/drills` indexes interactive training drills from `GoonSPA` `drills` (`id`,
 `name`, `tagline`, `summary`, `element`, `script`, optional `attributes`); each
 renders at `/drills/<id>` as its standalone Web Component
@@ -413,7 +431,15 @@ zone; `-2`… for the same day); `/tournaments/<series>` lists that name's
 results (one tournament redirects to it). Each keeps its players, every game,
 and a `log`
 of each change (who, when — the signed-in member's display name when there is
-one). Anyone may write for now (private tournaments come later); nothing is
+one). Anyone may watch; every change needs a signed-in member (401 signed
+out), and the **moderator** work — a DQ, an undo, and any edit to a finished
+tournament, its unlock included — needs an operator (`goon-squad.json`
+`admins`) or a PERMAFLEET officer on record (`contracts/alliance.json`, any
+linked account; not while their review is pending or denied, nor on a
+claim-link session; `functions/moderators.js`): 403 otherwise. Responses
+carry `viewer { signedIn, moderator }`, and `<tournament-bracket>` turns
+read-only with a sign-in link (its `login` attribute) when signed out and
+drops DQ, Undo, and the padlock for non-moderators. Nothing is
 deleted, undo is logged, and once the champion is recorded the tournament is
 `complete` and locked with `results { champion, runnerUp, third, completedAt }`.
 Seeds can be edited until the first game; after that a **latecomer** takes an
@@ -424,7 +450,7 @@ disqualified from an open set with the set's **DQ** control (`POST …/forfeits
 { match, side, players }`, `side` = who dropped): the set ends with no wins,
 the opponent advances, and games already scored stay in the record so Undo
 restores them. A tournament is `locked` for good once it has a champion:
-edits then need the password (`tournaments.password`, env
+edits then need a moderator and the password (`tournaments.password`, env
 `GOON_TOURNAMENTS_PASSWORD` only — unset = finished tournaments stay final;
 409), sent as `X-Tournament-Password` (401 without it). The bracket's padlock
 (top right) checks it with `POST …/unlock { password }` and keeps it in memory
@@ -451,12 +477,19 @@ series, and record pages. In Node the bracket component exports its pure engine,
 One is built in: the perpetual **Open League** (`open-league`, open rules — no
 ship class restrictions; `Leagues` `defaults`, created on start only while
 its id is free, so renames and restarts never duplicate it).
-Anyone creates more (`POST /services/leagues`: `name`, `kind` `perpetual` |
+Any signed-in member creates more (`POST /services/leagues`: `name`, `kind` `perpetual` |
 `seasonal`, usual `bestOf`, optional `k` (default 32) and `initialRating`
 (default 1000), fixed at creation). A league lives at `/leagues/<id>` (name
 slug, `-2`… when taken). Logging a duel (`POST …/<id>/duels`: `winner`,
 `loser`, `bestOf`, `score` `[won, lost]`, where the winner took (n + 1) / 2)
-joins new names to the roster. A player given as a Discord `@handle` is looked
+joins new names to the roster. Adding a pilot and creating a league need a
+signed-in member (401). Logging a duel on the site needs a member with a
+linked Discord account, or a moderator (403 otherwise; the league page tells the
+signed-out to sign in with Discord and a member without Discord to link it, and
+points both at `/1v1`). Editing a league (`PATCH`), starting a season, voiding,
+restoring, or editing a duel, and unlocking need a moderator, as for tournaments
+(403). Responses carry `viewer { signedIn, moderator, discord }`, and the league
+page shows only what the visitor may do. A player given as a Discord `@handle` is looked
 up in the home server (`discord.guildId`; `functions/discordDirectory.js`: REST
 member search with the bot token — no privileged intent, start of a handle or
 nickname, results cached a minute — plus the members the operations gateway
@@ -474,7 +507,7 @@ doesn't change the rating). Nothing is deleted: a wrong duel is voided (and can 
 restored) with `POST …/duels/<duelId>/void|restore`, and every change is in
 the league `log`. A logged duel is a past result: editing it (`PATCH
 …/<id>/duels/<duelId>`: `winner`, `loser`, `bestOf`, `score`, `playedAt`,
-`note`; roster names, new ones join) needs the password (`leagues.password`,
+`note`; roster names, new ones join) needs a moderator and the password (`leagues.password`,
 env `GOON_LEAGUES_PASSWORD`, else `GOON_TOURNAMENTS_PASSWORD`; unset = duels
 stay as logged, 409), sent as `X-League-Password` (401 without it). The league
 page's padlock (top right, current season only) checks it with `POST
@@ -592,7 +625,7 @@ must be on for the shared application in the Developer Portal. Settings:
 `market.{enabled,path,forum,tags,ttlMs,sync,webhook,network,allowMainnet,dibsHours,payHours,payGraceHours,deliveryDays,confirmDays,feeSats,arbiters,rateUrl}`;
 `GOON_MARKET=0` turns it off. Tests: `tests/marketPost.js`,
 `tests/marketEscrow.js`, `tests/market.service.js`.
-**Bounties** (`/bounties`, `services/bounties.js`, page `components/BountiesPage.js`) are player bounties: a price in aUEC on an RSI handle. Kill that pilot and the poster pays the reward in game. The site keeps the record and does not move aUEC. Posting and claiming both require a linked RSI handle (`Members.rsiHandles`); the error points at `/services/rsi`. The poster confirms the kill (`paid`) or turns the claim away, which reopens it. Public JSON is handles, the reward, and the status — never member ids. `/bounty` (`list`, `post`, `claim`, `done`, `mine`) runs in servers and in the bot’s DMs. `GOON_BOUNTIES=0` turns the board off. The old bitcoin escrow machine remains in `functions/bountyEscrow.js` and is not what the board runs. Tests: `tests/bounties.service.js`.
+**Bounties** (`/bounties`, `services/bounties.js`, page `components/BountiesPage.js`) are player bounties: a price in aUEC on an RSI handle. Kill that pilot and the poster pays the reward in game. The site keeps the record and does not move aUEC. Posting and claiming both require a linked RSI handle (`Members.rsiHandles`); the error points at `/services/rsi`. The poster confirms the kill (`paid`) or turns the claim away, which reopens it. The poster may take down an open bounty; a moderator (an operator or a PERMAFLEET officer on record, `functions/moderators.js`) may take down any open or claimed one (`cancelledBy` kept, never served; a paid bounty stays), and the bounty view's `moderator` flag shows them Take it down. Public JSON is handles, the reward, and the status — never member ids. `/bounty` (`list`, `post`, `claim`, `done`, `mine`) runs in servers and in the bot’s DMs. `GOON_BOUNTIES=0` turns the board off. The old bitcoin escrow machine remains in `functions/bountyEscrow.js` and is not what the board runs. Tests: `tests/bounties.service.js`.
 The **Fabric relay** (`services/fabricRelay.js`, packs in
 `functions/discordFabricShare.js`) puts messages from the G00N SQUAD **public
 channels** (`discord.guildId` only; text and announcement channels @everyone
@@ -621,7 +654,7 @@ peers that joined later. A deletion only stops re-sharing — peers keep what th
 already have. `GOON_FABRIC_RELAY=0` turns it off.
 Discord **application commands** (`services/commands.js`) are answered on that
 same gateway client (interactions need no intents) and registered globally when
-it is ready. `/idlerpg`, `/1v1`, `/vote`, `/bounty`, `/rsi`, `/hangar`, and `/agent` also
+it is ready. `/idlerpg`, `/1v1`, `/vote`, `/bounty`, `/rsi`, `/hangar`, `/qualify`, `/lookup`, and `/agent` also
 run in the bot’s DMs. `/goon`, `/schedule`, and `/clips` stay in servers, where
 they act on that server. `/market` also installs on a member's own account and
 runs in DMs and group DMs, and `/help` follows it. The application is shared (today "sensemaker"),
@@ -1146,7 +1179,33 @@ A render
 again only for a clip without one, so deleted messages and links still render) and
 writes `renders/<id>.mp4` plus `<id>.sources.json` (each segment's pilot,
 channel, message link, file, and recorded time); credits ride along as a
-`mov_text` subtitle track. **Stream VODs**: text and announcement channels
+`mov_text` subtitle track. **Interchange** (`functions/clipInterchange.js`,
+pure): `GET …/projects/<id>/export?format=otio|edl|xmeml|fcpxml` downloads the
+project as OpenTimelineIO, CMX 3600 EDL (voice on A2), Final Cut Pro 7 XML, or
+FCPXML 1.10 at `renderFps`; every source is named `goon-<clip id>.<ext>` and
+linked to `GET …/<clip>/media` (the master, else the voice recording, else
+the proxy; absolute through `siteUrl`), and our own exports carry clip id,
+audio, and volume (OTIO `goon_vc` metadata, EDL `* GOON CLIP:`). Signed-in
+members import one back: `POST …/projects/import` (a new project, logged
+`import`) or `POST …/projects/<id>/import` (a new revision; `revision` → 409
+when stale), the file as the raw body (any type but JSON, which the site
+caps at 100 KB; at most 2 MB) with `filename`, `name`, `format`, `fps` (EDL),
+`revision`, `session` in the query, or a small JSON `{ content, … }`. Sources
+resolve by clip id, media URL, `goon-<id>` file name, or the original Discord
+file name; the rest are skipped with `warnings`, gaps close up, transitions
+become cuts, and a file matching nothing is 400. Projects carry `exports`
+(format, label, editors, url) and `videoPath`; the editor's project bar has
+Export, Import, and Video page, and the project list Import a timeline.
+**Videos** (`/videos`, `/videos/<project id>`, `components/VideosPage.js`,
+`videosPath` in `GoonSPA`; link previews from `Clips#page`) show every project
+as a video: `GET …/clips/videos` (cards: `status` `draft` | `rendering` |
+`rendered` — a draft until a render of the current revision finishes — the
+latest finished render as `video`, a sprite `poster`, `pilots` names,
+`editPath`) and `GET …/clips/videos/<id>` (plus the program, `exports`, and the
+public clips it plays). A draft plays on its page as a preview cut live from
+the proxies (voice overlays on their own `Audio`); a render plays as the
+video, with Download MP4, Sources, Render (signed in), the exports, and Import
+a new cut. **Stream VODs**: text and announcement channels
 matching `clips.streams.channels` (`GOON_CLIPS_STREAM_CHANNELS`; default names
 with "stream(s)", i.e. G00N SQUAD #streams, where Streamcord and members post
 go-live links) are polled with the clip channels, and every Twitch link in a

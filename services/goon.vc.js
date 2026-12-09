@@ -30,6 +30,7 @@ const Reviews = require('./reviews');
 const Admin = require('./admin');
 const CampaignDesk = require('./campaignDesk');
 const { memberIsAdmin } = require('../functions/siteAdmin');
+const { createViewer, isModerator } = require('../functions/moderators');
 const reviewOfficers = require('../functions/reviewOfficers');
 const homeDiscord = require('../contracts/goon-squad.json');
 const allianceRoster = require('../contracts/alliance.json');
@@ -39,6 +40,7 @@ const Alliance = require('./alliance');
 const RedArmy = require('./redArmy');
 const Market = require('./market');
 const Bounties = require('./bounties');
+const Qualifications = require('./qualifications');
 const RsiService = require('./rsi');
 const Hangar = require('./hangar');
 const Schedule = require('./schedule');
@@ -253,6 +255,7 @@ class GoonVC {
       [() => this.presence, pageMeta.findPage(pages, spa._site('idlerpgPath'))],
       [() => this.tournaments, pageMeta.findPage(pages, spa._site('tournamentsPath'))],
       [() => this.leagues, pageMeta.findPage(pages, spa._site('leaguesPath'))],
+      // Clips#page answers project pages under /clips/projects/ and /videos/.
       [() => this.clips, pageMeta.findPage(pages, spa._site('clipsPath'))],
       [() => this.alliance, pageMeta.findPage(pages, spa._site('permafleetVotesPath'))],
       [() => this.alliance && { page: (pathname) => this.alliance.federationPage(pathname) }, pageMeta.findPage(pages, spa._site('federationsPath'))],
@@ -344,7 +347,7 @@ class GoonVC {
   _canonicalPathMiddleware () {
     const spa = new GoonSite(this.settings.site || {}).spa;
     const pages = spa.pages();
-    const prefixes = ['tournamentsPath', 'leaguesPath', 'clipsPath', 'permafleetVotesPath', 'federationsPath', 'membersPath', 'bountiesPath'].map((key) => `${spa._site(key).toLowerCase()}/`);
+    const prefixes = ['tournamentsPath', 'leaguesPath', 'clipsPath', 'videosPath', 'permafleetVotesPath', 'federationsPath', 'membersPath', 'bountiesPath'].map((key) => `${spa._site(key).toLowerCase()}/`);
     const isPage = (pathname) => !!pageMeta.findPage(pages, pathname)
       || prefixes.some((prefix) => pathname.toLowerCase().startsWith(prefix));
     return (req, res, next) => {
@@ -637,10 +640,14 @@ class GoonVC {
     });
 
     const tournamentSettings = this.settings.tournaments || {};
-    const identify = async (req) => {
-      const current = await this.members.currentMember(req);
-      return (current && current.member.displayName) || null;
-    };
+    // Changes need a signed-in member; moderating (DQs, undo, voiding and
+    // editing results, seasons) needs an operator or a PERMAFLEET officer
+    // on record (functions/moderators.js).
+    const viewer = createViewer({
+      members: this.members,
+      admins: homeDiscord.admins,
+      roster: () => (this.alliance && this.alliance.roster) || allianceRoster
+    });
     const postResults = (report, by) => this.leagues.recordTournament(Leagues.OPEN_LEAGUE_ID, report, by).catch((error) => {
       this.emit('error', 'GOON.VC', `could not post tournament ${report.id} to the Open League: ${error.message}`);
     });
@@ -648,7 +655,7 @@ class GoonVC {
       path: tournamentSettings.path || './stores/tournaments',
       basePath: spa._site('tournamentsPath'),
       password: tournamentSettings.password || null,
-      identify,
+      viewer,
       onResults: postResults
     });
     await this.tournaments.start();
@@ -658,7 +665,7 @@ class GoonVC {
       path: leagueSettings.path || './stores/leagues',
       basePath: spa._site('leaguesPath'),
       password: leagueSettings.password || null,
-      identify,
+      viewer,
       directory: leagueSettings.directory || createDiscordDirectory({
         discord,
         gateway: () => (this.operations && this.operations.discord ? this.operations.discord.client : null),
@@ -700,6 +707,8 @@ class GoonVC {
       path: clipSettings.path || './stores/clips',
       discord,
       basePath: spa._site('clipsPath'),
+      videosPath: spa._site('videosPath'),
+      siteUrl: spa._site('siteUrl'),
       // Any signed-in member may save; one without a display name still counts.
       identify: async (req) => {
         const current = await this.members.currentMember(req);
@@ -708,6 +717,17 @@ class GoonVC {
       operations: this.operations
     }));
     await this.clips.start();
+
+    const qualificationSettings = this.settings.qualifications || {};
+    if (qualificationSettings.enabled !== false && process.env.GOON_QUALIFICATIONS !== '0') {
+      this.qualifications = new Qualifications({
+        path: qualificationSettings.path || process.env.GOON_QUALIFICATIONS_STORE || './stores/qualifications',
+        members: this.members
+      });
+      this.qualifications.on('log', (...parts) => this.emit('log', ...parts));
+      this.qualifications.on('error', (...parts) => this.emit('error', ...parts));
+      await this.qualifications.start();
+    }
 
     const commandSettings = this.settings.commands || {};
     this.commands = new Commands({
@@ -719,6 +739,7 @@ class GoonVC {
       alliance: () => this.alliance,
       market: marketOn ? () => this.market : null,
       bounties: () => this.bounties,
+      qualifications: () => this.qualifications,
       checkins: this.checkins,
       welcome: this.welcome,
       hangars: this.hangars,
@@ -830,7 +851,12 @@ class GoonVC {
         path: bountySettings.path || './stores/bounties',
         basePath: spa._site('bountiesPath'),
         siteUrl: spa._site('siteUrl'),
-        members: this.members
+        members: this.members,
+        // Operators and PERMAFLEET officers on record may take any bounty down.
+        moderator: (current) => isModerator(current, {
+          admins: homeDiscord.admins,
+          roster: (this.alliance && this.alliance.roster) || allianceRoster
+        })
       }));
       this.bounties.on('log', (...parts) => this.emit('log', ...parts));
       this.bounties.on('error', (...parts) => this.emit('error', ...parts));
@@ -902,6 +928,7 @@ class GoonVC {
         redArmy: this.redArmy.middleware(),
         market: this.market ? this.market.middleware() : (req, res, next) => next(),
         bounties: this.bounties ? this.bounties.middleware() : (req, res, next) => next(),
+        qualifications: this.qualifications ? this.qualifications.middleware() : (req, res, next) => next(),
         commands: this.commands.middleware(),
         rsi: new RsiService().middleware()
       }
@@ -945,7 +972,7 @@ class GoonVC {
 
   async stop () {
     const errors = [];
-    for (const service of [this.http, this.bounties, this.market, this.redArmy, this.alliance, this.fabric, this.commands, this.schedule, this.tournaments, this.leagues, this.leaderboard, this.reviews, this.hangars, this.welcome, this.checkins, this.activity, this.clips, this.hangar, this.members, this.events, this.presence, this.community, this.operations]) {
+    for (const service of [this.http, this.bounties, this.qualifications, this.market, this.redArmy, this.alliance, this.fabric, this.commands, this.schedule, this.tournaments, this.leagues, this.leaderboard, this.reviews, this.hangars, this.welcome, this.checkins, this.activity, this.clips, this.hangar, this.members, this.events, this.presence, this.community, this.operations]) {
       if (!service || typeof service.stop !== 'function') continue;
       try {
         await service.stop();

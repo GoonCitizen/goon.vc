@@ -55,6 +55,7 @@ class Bounties extends EventEmitter {
    * @param {string} [settings.basePath]
    * @param {string} [settings.siteUrl]
    * @param {Object} [settings.members]
+   * @param {Function} [settings.moderator] `(current) => boolean` for a `Members#currentMember` result: moderators (operators and PERMAFLEET officers on record) may take down any open or claimed bounty.
    */
   constructor (settings = {}) {
     super();
@@ -62,7 +63,8 @@ class Bounties extends EventEmitter {
       path: './stores/bounties',
       basePath: '/bounties',
       siteUrl: 'https://goon.vc',
-      members: null
+      members: null,
+      moderator: null
     }, settings);
     this.bounties = new Map();
     this.store = null;
@@ -163,7 +165,11 @@ class Bounties extends EventEmitter {
     return null;
   }
 
-  view (bounty, member) {
+  _moderates (current) {
+    return !!(current && current.member && typeof this.settings.moderator === 'function' && this.settings.moderator(current));
+  }
+
+  view (bounty, member, moderator = false) {
     return {
       id: bounty.id,
       path: `${this.base}/${bounty.id}`,
@@ -180,7 +186,8 @@ class Bounties extends EventEmitter {
       claimantHandle: bounty.claimantHandle || null,
       createdAt: bounty.createdAt,
       updatedAt: bounty.updatedAt,
-      you: this._role(bounty, member)
+      you: this._role(bounty, member),
+      moderator: !!(member && moderator)
     };
   }
 
@@ -296,15 +303,26 @@ class Bounties extends EventEmitter {
     return this.view(bounty, member);
   }
 
-  async cancel (id, member) {
+  /**
+   * Take a bounty down. The poster may while it is open; a moderator may
+   * take down any open or claimed bounty (a paid one is the record).
+   */
+  async cancel (id, member, { moderator = false } = {}) {
     this._requireMember(member);
     const bounty = await this._exclusive(async () => {
       const current = this._get(id);
-      if (current.poster !== member.id) throw fail(403, 'Only the poster can take a bounty down.');
-      if (current.status !== 'open') throw fail(409, 'A claimed bounty has to be confirmed or turned away.');
-      return this._save(Object.assign({}, current, { status: 'cancelled', updatedAt: new Date().toISOString() }));
+      const poster = current.poster === member.id;
+      if (!poster && !moderator) throw fail(403, 'Only the poster or a PERMAFLEET officer can take a bounty down.');
+      if (moderator && !poster ? current.status === 'paid' : current.status !== 'open') {
+        throw fail(409, current.status === 'paid' ? 'A paid bounty stays on the record.' : 'A claimed bounty has to be confirmed or turned away.');
+      }
+      return this._save(Object.assign({}, current, {
+        status: 'cancelled',
+        cancelledBy: member.id,
+        updatedAt: new Date().toISOString()
+      }));
     });
-    return this.view(bounty, member);
+    return this.view(bounty, member, moderator);
   }
 
   async page (pathname) {
@@ -336,6 +354,7 @@ class Bounties extends EventEmitter {
       };
       Promise.resolve(this.settings.members && this.settings.members.currentMember(req)).then(async (current) => {
         const member = current && current.member;
+        const moderator = this._moderates(current);
         if (!parts.length && method === 'GET') {
           const url = new URL(req.url, 'http://localhost');
           return send(200, {
@@ -350,14 +369,14 @@ class Bounties extends EventEmitter {
           });
         }
         if (!parts.length && method === 'POST') return send(201, { ok: true, bounty: await this.create(readBody(req), member) });
-        if (parts.length === 1 && method === 'GET') return send(200, { ok: true, bounty: this.view(this._get(parts[0]), member) });
+        if (parts.length === 1 && method === 'GET') return send(200, { ok: true, bounty: this.view(this._get(parts[0]), member, moderator) });
         if (parts.length === 2 && method === 'POST') {
           const [id, action] = parts;
           if (action === 'claim') return send(200, { ok: true, bounty: await this.claim(id, member) });
           if (action === 'drop') return send(200, { ok: true, bounty: await this.drop(id, member) });
           if (action === 'confirm') return send(200, { ok: true, bounty: await this.confirm(id, member) });
           if (action === 'reject') return send(200, { ok: true, bounty: await this.reject(id, member) });
-          if (action === 'cancel') return send(200, { ok: true, bounty: await this.cancel(id, member) });
+          if (action === 'cancel') return send(200, { ok: true, bounty: await this.cancel(id, member, { moderator }) });
         }
         return send(404, { error: 'Not found' });
       }).catch((error) => {

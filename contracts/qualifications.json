@@ -1,0 +1,1142 @@
+{
+  "about": "Qualifications (staged): the /lessons guide and the /qualifications tests. Copy follows what remaeus and the officers posted on the G00N SQUAD Discord: spec0ps' infantry doctrine and remaeus' comms rules in #turtle-brigade, the BRAVO SQUADRON pin and after-action feedback in #bravo-squadron, the #getting-started pin, the #permafleet pin, the PERMAFLEET SOP Google Doc (policy, command procedure, training manual, Recon Unit SOP), and the G00N Flight Manual (Dogfighting 101 by Vegantearz and Fearlesschicken). Edit freely: `lessons` are read top to bottom (`body` is a list of plain-text paragraphs, `points` an optional bullet list, `source` who said it), `tests` are the Take the Test buttons. Each test draws `count` questions at random from `questions` and shuffles their choices; `answer` is the index of the right choice in `choices`, `why` is shown after grading. A test is passed at `pass` (a fraction of `count`). Nothing is recorded yet.",
+  "lessons": [
+    {
+      "id": "never-alone",
+      "track": "all",
+      "title": "G00Ns are never alone",
+      "body": [
+        "Everything else in these lessons starts here. Wait for at least one teammate before you dive into a fight, a bunker, or a merge.",
+        "PERMAFLEET runs a 24/7 Quick Reaction Force. When we see a medical beacon, we take it. Calls go out in the PERMAFLEET group chat in game and on Discord, and the fleet forms up from whoever is on."
+      ],
+      "source": "remaeus, #turtle-brigade and #permafleet"
+    },
+    {
+      "id": "comms",
+      "track": "all",
+      "title": "Callsigns over pronouns",
+      "body": [
+        "On comms it is never \"I\", \"me\", or \"you\". It is RECIPIENT, CALLSIGN, ACTION: \"Spec, this is Chairman, moving to your position.\"",
+        "When combat comms are hot, share only the most relevant information, and with brevity. Short declarative transmissions. A team learns its own language over time, but the point is always brevity.",
+        "If you aren't on voice, you are a second-class citizen. No mic is fine, but you must be able to listen."
+      ],
+      "points": [
+        "Calling contact: what you have, direction, distance or a terrain marker, then the rest. \"Shots south, 170, upper left window, P6 sniper, heavy armor.\"",
+        "10-4 affirmative, 10-9 say again, 10-3 stop transmitting, 10-0 use caution.",
+        "Operators talk to their squad. Team leads talk squad to squad. Everyone can hear the net."
+      ],
+      "source": "remaeus and spec0ps, #turtle-brigade; PERMAFLEET radio codes"
+    },
+    {
+      "id": "bus",
+      "track": "all",
+      "title": "On the bus or off the bus",
+      "body": [
+        "When group operations are running, you're on the bus (helping the team) or off it (doing your own thing). There is no in-between: participate.",
+        "Keep things moving. Boredom is our number one enemy: share missions during downtime, complete missions if you're alone, and call targets of opportunity to the PERMAFLEET group.",
+        "Don't showboat; pride is beneath us. Everyone is welcome: no drama, no beefs, no grudges. Always post \"gf\" after a good fight.",
+        "Nose on, dead: don't park yourself in front of someone. Their instant reaction is usually forward thrust."
+      ],
+      "points": [
+        "Prioritize presence over optimization. Get to the AO by any means: don't detour, don't refit, don't wait around for a ship.",
+        "Set your spawn in or around the AO ahead of time. If you didn't, you failed your duty.",
+        "Formal comms in combat and in large groups: keep it short, and say \"over\" when you're done."
+      ],
+      "source": "PERMAFLEET SOP: policy and training manual"
+    },
+    {
+      "id": "orientation",
+      "track": "infantry",
+      "title": "Orientation: clock face and sides",
+      "body": [
+        "Establish 12 o'clock first: the primary objective or main entry. 6 is behind, 3 is right, 9 is left. Call positions from the objective, left to right: 12, 3, 6, 9.",
+        "Buildings are numbered by side, clockwise from the face. Side 1 is the main entrance. Side 2 is on the left as you face side 1, side 3 is the back, side 4 is the right."
+      ],
+      "source": "remaeus and spec0ps, #turtle-brigade"
+    },
+    {
+      "id": "four-fs",
+      "track": "infantry",
+      "title": "The golden rule of direct action: the 4 Fs",
+      "body": [
+        "Find, Fix, Flank, Finish. In a four-man squad that means at least two elements."
+      ],
+      "points": [
+        "Find: spot the enemy and call it out.",
+        "Fix: the primary element puts fire on them, pinning them or killing them outright.",
+        "Flank: the other element moves laterally, then forward, into an L-shaped ambush.",
+        "Finish: the second element assaults from the other leg of the L, forcing the enemy out of cover for the primary to take."
+      ],
+      "source": "spec0ps, #turtle-brigade"
+    },
+    {
+      "id": "entries",
+      "track": "infantry",
+      "title": "Entries and rooms",
+      "body": [
+        "Nobody goes into a room alone while threats are active. Work in pairs and stay with your buddy.",
+        "Don't stand in a doorway when it opens: let your buddy open it, and put a gun on the throw side first. Square the threshold and pie it from outside.",
+        "Mission drives risk. If nothing drives you in, fight from outside the door. If the mission takes you inside, clear the center from outside, enter, move laterally, and check your deep corner. If the man in front goes left, you go right. Stay on your wall until you call that you're going deep.",
+        "Keep an L shape in any space so a threat can be answered with a flanking kill. Interlocking fields of fire: two people looking at the same door next to each other does nothing. Find work."
+      ],
+      "source": "spec0ps, #turtle-brigade"
+    },
+    {
+      "id": "bounding",
+      "track": "infantry",
+      "title": "Bounding",
+      "body": [
+        "One man suppresses while the other moves. Don't make your buddy reload while you're running.",
+        "The mover calls \"moving\", his buddy answers \"move\" once he has coverage. The mover goes past his buddy in the direction of travel, stops, and calls \"set\". Then they swap.",
+        "The last man bounding by tells the man with rear security \"last man\": nobody else is coming, time to go. Whoever ends up last in the stack now holds rear security."
+      ],
+      "source": "spec0ps, #turtle-brigade"
+    },
+    {
+      "id": "security",
+      "track": "infantry",
+      "title": "Security and the second golden rule",
+      "body": [
+        "Fight for the back of your buddy's head. If he has contact in front, you check the corners and his blind spot, unless the threat needs both of you.",
+        "Before leaving an area, dead checks, then loot last. Don't loot until the area is secure, and establish security before sensitive site exploitation.",
+        "If you feel exposed, you are. Fix it. If you see a gap in coverage and you aren't doing anything, pull security for your buddy while he works. If it's worth shooting once, it's worth shooting twice."
+      ],
+      "source": "spec0ps, #turtle-brigade"
+    },
+    {
+      "id": "kit",
+      "track": "infantry",
+      "title": "Kit and the four-man squad",
+      "body": [
+        "Grenade everything. Before you move into a new area, before you go into a room, when you hear movement on the other side of a wall. Plasma grenades deny area and push people out of cover: carry at least two, and more in the pack.",
+        "It's quicker to switch to your secondary than to reload, so keep a pistol on your hip. Carry two multi-tools, one medical and one tractor.",
+        "One medic is enough, two at most. Take a pen for pain, then let the medic dose you. The superheavy and medic pair is the center push: keep pumping the heavy with adrenaline and medgel. A medic with a DMR or sniper fits the current meta.",
+        "The high ground usually wins: it gives cover and an egress. Use natural cover as you move."
+      ],
+      "source": "spec0ps, kress_the_mess, and remaeus, #turtle-brigade"
+    },
+    {
+      "id": "dogfighting-basics",
+      "track": "dogfighting",
+      "title": "Every member flies",
+      "body": [
+        "Not everyone can be a fighter pilot, nor is the game only about it, but every member should have at least a basic competency in combat flight. Get your name on The Board by challenging anyone on it in #1v1-challenges, including pilots from other orgs.",
+        "Duels are best-of sets. Report them with /1v1 and your opponent confirms; the Open League rates them with Elo. BRAVO SQUADRON trains on Friday Night Fights, and the best five percent go on to ALPHA SQUADRON."
+      ],
+      "source": "remaeus, #getting-started and #bravo-squadron"
+    },
+    {
+      "id": "team-fights",
+      "track": "dogfighting",
+      "title": "Team fights",
+      "body": [
+        "From BRAVO's after-action reviews: maintain distance, stick together, and gang up on one or two targets. Light, agile ships win team fights: Hornets, Talons, Arrows, and Wolves, not heavies.",
+        "What to drill: merges, speed control, and fighting outnumbered (1vX). Keep situational awareness on comms and in the air, and move as a unit between rotations.",
+        "Listen to position calls. There is a push and pull between primary and secondary; done well, we control the enemy's position completely."
+      ],
+      "points": [
+        "Gimbals cost you fire rate. On a medium or heavy ship that matters less, and it helps a lot when a light fighter circles you.",
+        "Melee rotation: a chain is evader, attacker, and shadow. Run the drill at /drills/melee-rotation."
+      ],
+      "source": "ruslik766, kress_the_mess, and remaeus, #bravo-squadron"
+    },
+    {
+      "id": "flight-setup",
+      "track": "dogfighting",
+      "title": "Setup and the power triangle",
+      "body": [
+        "Before the fight: pip precision lines on, G-safe off, decouple, full power to shields.",
+        "Start each fight with full power to shields and stay there while any sliver remains. Once shields are completely down, switch to full power to weapons: you're unlikely to regenerate shields, so take the bigger ammo pool. Full power to boost only when shields and guns are replenished and you're at a safe distance.",
+        "Full power to shields cuts incoming damage by about 30% and starts regen sooner. Full power to weapons raises ammo capacity and regen."
+      ],
+      "points": [
+        "Velocity indicator always on; look-ahead, head bob, G-force head movement, and camera shake off.",
+        "Field of view as high as is comfortable, for your periphery."
+      ],
+      "source": "G00N Flight Manual: Dogfighting 101"
+    },
+    {
+      "id": "flight-fundamentals",
+      "track": "dogfighting",
+      "title": "Decoupled, boost, and orientation",
+      "body": [
+        "Fight primarily decoupled: it keeps your momentum, saves boost, and makes you harder to hit. Toggle coupled briefly to cut a turn or slow down.",
+        "Use as little boost as possible. The more momentum you carry in one direction, the more boost it takes to go anywhere else: overboosting makes you predictable, kills your agility, and starts the boost death cycle. Tap it to adjust momentum or push the crosshair onto the pip. Try a couple of fights with no boost at all.",
+        "Roll is the fastest axis, pitch second, yaw slowest. Roll, then pitch onto the target; use yaw only for small corrections.",
+        "Keep your nose on the target so they only ever see your smallest profile, and you keep eyes on them. Every strafe is the same speed except down strafe, so avoid it."
+      ],
+      "points": [
+        "Repeaters and gatlings: effective about 1.5 km, optimal 700 m or less.",
+        "Cannons: effective about 1 km, optimal 600 m or less.",
+        "Staggered fire at range tests your aim, saves ammo, and keeps their shields from recharging."
+      ],
+      "source": "G00N Flight Manual: Dogfighting 101"
+    },
+    {
+      "id": "merge",
+      "track": "dogfighting",
+      "title": "The merge and reading your opponent",
+      "body": [
+        "Arena Commander free flight has rules: flare before each fight, and fight only once the other pilot flares and you've merged (passed each other).",
+        "Approach without boost on full shields. Prenose, turning your nose to where the target will be after the merge, starting 800 m to 1 km out. Not too hard or too soon, or they'll catch it and take your rear. After the merge, at most one pot shot before you bring it inside optimal range.",
+        "Defensive pilots strafe away at the edge of range: close the distance and orbit them. Offensive \"knife fighters\" orbit at 200 to 500 m hunting your blind spots: gain distance unless you're better at it. Balanced pilots fight mid-range and adapt: be unpredictable and bait them into your style.",
+        "In the PU you get one read: judge by their ship size against yours, their weapons (cannons lean offensive, repeaters defensive), and the numbers. Outnumbered pilots fly passive and look to quantum out; if you're outnumbered, expect them to press."
+      ],
+      "source": "G00N Flight Manual: Dogfighting 101"
+    },
+    {
+      "id": "flight-doctrine",
+      "track": "dogfighting",
+      "title": "Learn to fly properly",
+      "body": [
+        "Even if you plan to fly a capital ship: an Arrow or Gladius is mandatory, take the 101 class, spend time in Arena Commander, and get ranked.",
+        "Vehicle priority from the SOP: a Dragonfly, a C8R Pisces Rescue, then a snub fighter."
+      ],
+      "source": "PERMAFLEET SOP: training manual and kit"
+    },
+    {
+      "id": "leadership",
+      "track": "leadership",
+      "title": "How we lead",
+      "body": [
+        "Ranks are earned through participation: show up regularly, attend scheduled events, and excel at the tasks you're given. Many operations are public, so listen in to learn how we operate and find a role.",
+        "Prospect IV makes a member eligible for a squadron, but leadership selects. Elite units are earned on performance and never applied for. G00N SQUAD membership requires Flight School, Ground School, and Officer School; anyone may nominate, and the selection is made by leadership.",
+        "Selection is modeled on Delta: disciplines are scored 1 to 5 and decided by the officer group. Unlike Delta, we tell you what we score: dogfighting, FPS, CQB, communications, leadership, officership, party management, target prioritization, coaching, and many more.",
+        "Officers are active and vocal helping new players. Team leads carry squad-to-squad tactics so operators can talk only to their squad."
+      ],
+      "source": "remaeus, #getting-started and #turtle-brigade"
+    },
+    {
+      "id": "taking-command",
+      "track": "leadership",
+      "title": "Taking command of PERMAFLEET",
+      "body": [
+        "Anyone taking command re-establishes, in order:"
+      ],
+      "points": [
+        "One active objective: make money, advance the science, or enrich the knowledgebase, clearly defined for everyone.",
+        "Clear comms doctrine, such as a \"time on\" / \"time off\" call for radio-style comms in critical periods.",
+        "An Area of Operations on a specific body, for example \"Crusader, Yela, OM1\".",
+        "A spawn point for everyone, with a reminder to set it, then get to the AO.",
+        "Warp together, stay together, attack together.",
+        "Be the dominant voice in the room: clear, authoritative, and educational."
+      ],
+      "source": "PERMAFLEET SOP: procedure"
+    },
+    {
+      "id": "command-duties",
+      "track": "leadership",
+      "title": "Leads, missions, and handoffs",
+      "body": [
+        "Assign a flight lead to call targets, direct fire, and organize movement, and a ground lead to do the same for the away team. Officers are prioritized for lead positions.",
+        "Call CHECK CHECK CHECK to clear the radio and confirm all ready before fleet movements.",
+        "Keep the fleet in action: always have a primary mission shared with the party, and commanders run no more than two extra missions at a time. Capital ships support the teams: EVA pickups and fleet battles.",
+        "HQ is online at all times. At the end of your session, transfer command with a clear assignment of duty to the next officer, ideally with an after-action report: events, learnings, commendations. Stepping away to focus? Transfer the party lead.",
+        "Grow the ranks with quality and candor: select the best, and speak with them honestly. Keep meetings on time."
+      ],
+      "source": "PERMAFLEET SOP: procedure, headquarters, and objectives"
+    },
+    {
+      "id": "recon",
+      "track": "leadership",
+      "title": "Recon: information dominance",
+      "body": [
+        "Recon enables victory through information, not direct combat. Recon is a mindset, not a loadout.",
+        "No launch without a clear objective, an extraction plan, and a reporting cadence. Insert with EM/IR discipline, disperse, and collect passively. Engage only on imminent compromise, an isolated high-value target, or command's order.",
+        "Report \"X hostiles, armor type, location, movement, awareness.\" If compromised, the cell lead calls Phase Echo: disengage immediately, no loot. Recon lives to report again.",
+        "Prohibited: kill chasing, looting during live recon, unapproved kit changes, ego engagements. Failure is reviewed, not punished, unless discipline was broken, and the after-action review is mandatory. Promotion is by command consensus, not popularity."
+      ],
+      "source": "PERMAFLEET SOP: Recon Unit SOP"
+    }
+  ],
+  "tests": [
+    {
+      "id": "infantry",
+      "name": "Infantry",
+      "unit": "TURTLE BRIGADE",
+      "tagline": "Ground doctrine from spec0ps and the TURTLE BRIGADE.",
+      "count": 10,
+      "pass": 0.8,
+      "questions": [
+        {
+          "q": "What are the 4 Fs of direct action, in order?",
+          "choices": [
+            "Find, Fix, Flank, Finish",
+            "Find, Flank, Fix, Finish",
+            "Fire, Fix, Flank, Follow",
+            "Fix, Find, Finish, Flank"
+          ],
+          "answer": 0,
+          "why": "Find the enemy, fix them with fire, flank with the other element, finish from the other leg of the L."
+        },
+        {
+          "q": "In the 4 Fs, what does the primary element do during Fix?",
+          "choices": [
+            "Puts fire on the enemy to pin or kill them",
+            "Moves laterally into an L",
+            "Loots the area",
+            "Calls for a medic"
+          ],
+          "answer": 0,
+          "why": "Fix is establishing fire from the primary element."
+        },
+        {
+          "q": "What shape does the flanking element form?",
+          "choices": [
+            "An L",
+            "A circle",
+            "A single file stack",
+            "A V"
+          ],
+          "answer": 0,
+          "why": "An L-shaped ambush: lateral, then forward."
+        },
+        {
+          "q": "On the clock face, what is 12 o'clock?",
+          "choices": [
+            "The primary objective or main entry",
+            "Due north",
+            "Wherever the squad lead faces",
+            "The rally point"
+          ],
+          "answer": 0,
+          "why": "Establish 12 first: the primary objective or main entry. 6 is behind, 3 right, 9 left."
+        },
+        {
+          "q": "Facing a building's main entrance (side 1), which side is side 2?",
+          "choices": [
+            "The left",
+            "The right",
+            "The back",
+            "The roof"
+          ],
+          "answer": 0,
+          "why": "Sides go clockwise from the face: 2 left, 3 back, 4 right."
+        },
+        {
+          "q": "Which side of a building is side 3?",
+          "choices": [
+            "The back",
+            "The left",
+            "The right",
+            "The main entrance"
+          ],
+          "answer": 0,
+          "why": "Side 3 is the back."
+        },
+        {
+          "q": "Threats are active. How many people go into a room alone?",
+          "choices": [
+            "Nobody",
+            "The point man",
+            "The medic",
+            "Whoever has the shotgun"
+          ],
+          "answer": 0,
+          "why": "Nobody goes in a room alone with active threats. Stay with your buddy."
+        },
+        {
+          "q": "The man in front of you enters and goes left. You go:",
+          "choices": [
+            "Right",
+            "Left, behind him",
+            "Deep into the room",
+            "Back out the door"
+          ],
+          "answer": 0,
+          "why": "If he goes left, you go right, and stay on your wall until you call going deep."
+        },
+        {
+          "q": "Nothing is driving you into a room. What does doctrine say?",
+          "choices": [
+            "Fight from outside the door",
+            "Clear it anyway",
+            "Grenade, then wait for orders",
+            "Loot it first"
+          ],
+          "answer": 0,
+          "why": "Mission drives risk. Without a reason to go in, fight from outside."
+        },
+        {
+          "q": "What is the second golden rule?",
+          "choices": [
+            "Fight for the back of your buddy's head",
+            "Always carry a knife",
+            "Never reload in cover",
+            "Loot before dead checks"
+          ],
+          "answer": 0,
+          "why": "Cover your buddy's blind spot while he has contact."
+        },
+        {
+          "q": "When do you loot?",
+          "choices": [
+            "Last, after dead checks and once the area is secure",
+            "As soon as an enemy drops",
+            "Before dead checks, quickly",
+            "Only the medic loots"
+          ],
+          "answer": 0,
+          "why": "Dead checks, hold security, then loot last."
+        },
+        {
+          "q": "You feel exposed. What do you do?",
+          "choices": [
+            "Fix it: you are exposed",
+            "Hold still so you aren't spotted",
+            "Call for a medic",
+            "Ignore it if nobody is shooting"
+          ],
+          "answer": 0,
+          "why": "If you feel exposed, you are. Fix it."
+        },
+        {
+          "q": "While bounding, what does the moving man call when he stops?",
+          "choices": [
+            "Set",
+            "Clear",
+            "Last man",
+            "Copy"
+          ],
+          "answer": 0,
+          "why": "He calls \"set\", then his buddy calls \"moving\" and goes."
+        },
+        {
+          "q": "What does \"last man\" mean?",
+          "choices": [
+            "Nobody else is coming; whoever is last now holds rear security",
+            "The squad lost a member",
+            "One round left in the magazine",
+            "The final room is clear"
+          ],
+          "answer": 0,
+          "why": "The last man bounding by says it, and the last in the stack takes rear security."
+        },
+        {
+          "q": "Why keep a pistol on your hip?",
+          "choices": [
+            "Switching to your secondary is faster than reloading",
+            "Pistols outdamage rifles",
+            "It's required to enter bunkers",
+            "To give to downed teammates"
+          ],
+          "answer": 0,
+          "why": "It's quicker to switch to secondary than to reload."
+        },
+        {
+          "q": "When should you throw a grenade?",
+          "choices": [
+            "Before entering a new area or room, or when you hear movement behind a wall",
+            "Only as a last resort",
+            "Only at vehicles",
+            "Never in CQB"
+          ],
+          "answer": 0,
+          "why": "Grenade everything. Plasma grenades deny area and push enemies out of cover."
+        },
+        {
+          "q": "How many medics does a four-man squad need?",
+          "choices": [
+            "One, two at most",
+            "Every player",
+            "None",
+            "Three"
+          ],
+          "answer": 0,
+          "why": "One medic is really needed, two at most."
+        },
+        {
+          "q": "Two of you are watching the same door, side by side. Doctrine says:",
+          "choices": [
+            "That does nothing. Find work and interlock your fields of fire",
+            "That's ideal coverage",
+            "Stack tighter",
+            "Both of you should reload"
+          ],
+          "answer": 0,
+          "why": "Separate, interlocking coverage, far enough apart that the enemy has to traverse to hit you."
+        },
+        {
+          "q": "If it's worth shooting once...",
+          "choices": [
+            "it's worth shooting twice",
+            "make it count",
+            "wait for the medic",
+            "call it out first"
+          ],
+          "answer": 0,
+          "why": "And dead checks are as free as press checks."
+        },
+        {
+          "q": "What is the pair at the center of the push?",
+          "choices": [
+            "Superheavy and medic",
+            "Two snipers",
+            "Pilot and gunner",
+            "Medic and looter"
+          ],
+          "answer": 0,
+          "why": "Keep the superheavy pumped with adrenaline and medgel."
+        }
+      ]
+    },
+    {
+      "id": "dogfighting",
+      "name": "Dogfighting",
+      "unit": "BRAVO SQUADRON",
+      "tagline": "Combat flight as BRAVO SQUADRON flies it.",
+      "count": 10,
+      "pass": 0.8,
+      "questions": [
+        {
+          "q": "Who is expected to have a basic competency in combat flight?",
+          "choices": [
+            "Every member",
+            "Only BRAVO SQUADRON",
+            "Only officers",
+            "Only ALPHA SQUADRON"
+          ],
+          "answer": 0,
+          "why": "Not everyone is a fighter pilot, but every member should be able to fight in the air."
+        },
+        {
+          "q": "How do you get your name on The Board?",
+          "choices": [
+            "Challenge anyone on it in #1v1-challenges",
+            "Apply to an officer",
+            "Attend three trainings",
+            "Win a tournament only"
+          ],
+          "answer": 0,
+          "why": "Anyone can challenge anyone, including pilots from other orgs."
+        },
+        {
+          "q": "How is a duel logged to the Open League?",
+          "choices": [
+            "/1v1, and the opponent confirms",
+            "An officer types it in",
+            "It's automatic from the game",
+            "Post a screenshot"
+          ],
+          "answer": 0,
+          "why": "/1v1 proposes the result; the opponent confirms it."
+        },
+        {
+          "q": "How are Open League ratings computed?",
+          "choices": [
+            "Elo, replayed from duels in order",
+            "Kills per hour",
+            "Officer votes",
+            "Hours flown"
+          ],
+          "answer": 0,
+          "why": "The league is Elo-rated from the duels played."
+        },
+        {
+          "q": "In a team fight, what should the squadron focus on?",
+          "choices": [
+            "Ganging up on one or two targets",
+            "One-on-one duels",
+            "Whoever shot you last",
+            "The largest ship"
+          ],
+          "answer": 0,
+          "why": "Stick together and focus fire."
+        },
+        {
+          "q": "Which ships did BRAVO's review recommend for team fights?",
+          "choices": [
+            "Light fighters: Hornets, Talons, Arrows, Wolves",
+            "Heavies only",
+            "Whatever you own",
+            "Bombers"
+          ],
+          "answer": 0,
+          "why": "No heavy ships; light, agile fighters."
+        },
+        {
+          "q": "Which skills did BRAVO name as needing drills?",
+          "choices": [
+            "Merges, speed control, and fighting outnumbered",
+            "Landing and refueling",
+            "Mining and salvage",
+            "Quantum travel"
+          ],
+          "answer": 0,
+          "why": "Merging, speed control, and 1vX."
+        },
+        {
+          "q": "What does using gimbals cost you?",
+          "choices": [
+            "Fire rate",
+            "Shield strength",
+            "Top speed",
+            "Nothing"
+          ],
+          "answer": 0,
+          "why": "Rate of fire drops; it matters less on medium and heavy ships."
+        },
+        {
+          "q": "When do gimbals help most?",
+          "choices": [
+            "When a light fighter circles your medium or heavy ship",
+            "In a head-on joust",
+            "Never",
+            "Only in racing"
+          ],
+          "answer": 0,
+          "why": "They track a nimble fighter you can't out-turn."
+        },
+        {
+          "q": "In the melee rotation, a chain is made of:",
+          "choices": [
+            "Evader, attacker, and shadow",
+            "Lead and wing",
+            "Bait and hammer",
+            "Tank, healer, damage"
+          ],
+          "answer": 0,
+          "why": "At least three callsigns: evader, attacker, shadow."
+        },
+        {
+          "q": "What lets a squadron control the enemy's position?",
+          "choices": [
+            "Listening to position calls and the push and pull of primary and secondary",
+            "Flying faster than them",
+            "Staying silent",
+            "Spreading out alone"
+          ],
+          "answer": 0,
+          "why": "Good position calls let us puppeteer the enemy."
+        },
+        {
+          "q": "When does BRAVO SQUADRON run official training?",
+          "choices": [
+            "Friday Night Fights",
+            "Sunday mornings",
+            "Only during tournaments",
+            "Whenever an officer pings"
+          ],
+          "answer": 0,
+          "why": "Official training runs on Friday Night Fights."
+        },
+        {
+          "q": "Who goes on to ALPHA SQUADRON?",
+          "choices": [
+            "The top five percent of BRAVO, on performance",
+            "Anyone who applies",
+            "Prospect IV and up",
+            "Every org officer"
+          ],
+          "answer": 0,
+          "why": "ALPHA is earned by performance, never applied for."
+        },
+        {
+          "q": "Between rotations, the squadron should:",
+          "choices": [
+            "Move as a unit and keep situational awareness",
+            "Split up and hunt",
+            "Go quiet on comms",
+            "Land and rearm one at a time"
+          ],
+          "answer": 0,
+          "why": "Maintain SA on comms and in the air and move together."
+        },
+        {
+          "q": "Before diving into a fight you should:",
+          "choices": [
+            "Wait for at least one teammate",
+            "Go first to set the tone",
+            "Turn off comms",
+            "Switch to a heavy fighter"
+          ],
+          "answer": 0,
+          "why": "G00Ns are never alone."
+        },
+        {
+          "q": "What power setting do you start a fight on?",
+          "choices": [
+            "Full shields",
+            "Full weapons",
+            "Full boost",
+            "Balanced"
+          ],
+          "answer": 0,
+          "why": "Stay on shields while any remains, then switch to weapons."
+        },
+        {
+          "q": "Your shields are completely down. Where does power go?",
+          "choices": [
+            "Full weapons, for the larger ammo pool",
+            "Full shields, to regen them",
+            "Full boost, to escape",
+            "Leave it"
+          ],
+          "answer": 0,
+          "why": "You're unlikely to regen shields mid-fight, so take the ammo."
+        },
+        {
+          "q": "Which flight mode should you mostly fight in?",
+          "choices": [
+            "Decoupled",
+            "Coupled",
+            "Cruise",
+            "Precision"
+          ],
+          "answer": 0,
+          "why": "It keeps momentum, saves boost, and makes you harder to hit."
+        },
+        {
+          "q": "What's the most common mistake new fighters make?",
+          "choices": [
+            "Boosting too much",
+            "Using decoupled mode",
+            "Firing too little",
+            "Flying a light fighter"
+          ],
+          "answer": 0,
+          "why": "Overboosting makes you predictable and drains boost."
+        },
+        {
+          "q": "Which axis is fastest?",
+          "choices": [
+            "Roll",
+            "Pitch",
+            "Yaw",
+            "They are equal"
+          ],
+          "answer": 0,
+          "why": "Roll, then pitch onto target; yaw is slowest."
+        },
+        {
+          "q": "What does prenosing mean?",
+          "choices": [
+            "Turning your nose to where the target will be after the merge",
+            "Firing before the merge",
+            "Boosting at the merge",
+            "Flaring"
+          ],
+          "answer": 0,
+          "why": "Done well, you get volleys off before they nose onto you."
+        },
+        {
+          "q": "What is a laser repeater's optimal range?",
+          "choices": [
+            "700 m or less",
+            "1.5 km",
+            "300 m",
+            "2 km"
+          ],
+          "answer": 0,
+          "why": "Effective about 1.5 km, optimal 700 m or less."
+        },
+        {
+          "q": "What is a cannon's optimal range?",
+          "choices": [
+            "600 m or less",
+            "1.5 km",
+            "1 km",
+            "200 m"
+          ],
+          "answer": 0,
+          "why": "Effective about 1 km, optimal 600 m or less."
+        },
+        {
+          "q": "In Arena Commander free flight, when does the fight start?",
+          "choices": [
+            "After both pilots flare and merge",
+            "On spawn",
+            "When either pilot fires",
+            "At 2 km"
+          ],
+          "answer": 0,
+          "why": "Flare first, then fight after you pass each other."
+        },
+        {
+          "q": "Why keep your nose on your opponent?",
+          "choices": [
+            "It shows your smallest profile and keeps eyes on them",
+            "It charges shields",
+            "It raises fire rate",
+            "It hides you from radar"
+          ],
+          "answer": 0,
+          "why": "You don't need the pip on them at all times, just the nose."
+        },
+        {
+          "q": "Which strafe is slower than the others?",
+          "choices": [
+            "Down",
+            "Up",
+            "Left",
+            "Forward"
+          ],
+          "answer": 0,
+          "why": "All strafes are the same speed except down."
+        },
+        {
+          "q": "An opponent strafes away at the edge of range. How do you beat them?",
+          "choices": [
+            "Close the distance and orbit them",
+            "Match them at range",
+            "Boost away",
+            "Wait them out"
+          ],
+          "answer": 0,
+          "why": "Defensive fighters are easy prey once you're inside range."
+        },
+        {
+          "q": "Which ship is mandatory for every member, even future capital pilots?",
+          "choices": [
+            "An Arrow or Gladius",
+            "A Hornet",
+            "An Idris",
+            "A Cutlass"
+          ],
+          "answer": 0,
+          "why": "Learn to fly properly first."
+        },
+        {
+          "q": "A good drill to break overboosting is:",
+          "choices": [
+            "Fight a couple of fights without any boost",
+            "Fight only coupled",
+            "Turn off shields",
+            "Fly only heavies"
+          ],
+          "answer": 0,
+          "why": "It shows how little boost you need."
+        }
+      ]
+    },
+    {
+      "id": "leadership",
+      "name": "Leadership",
+      "unit": "PERMAFLEET OFFICERS",
+      "tagline": "Comms, ranks, and how PERMAFLEET is led.",
+      "count": 10,
+      "pass": 0.8,
+      "questions": [
+        {
+          "q": "How should you open a transmission?",
+          "choices": [
+            "Recipient, callsign, action",
+            "\"Hey, it's me\"",
+            "Action first, then names",
+            "Callsign only"
+          ],
+          "answer": 0,
+          "why": "\"Spec, this is Chairman, moving to your position.\""
+        },
+        {
+          "q": "Which words do we avoid on comms?",
+          "choices": [
+            "I, me, and you",
+            "Copy and roger",
+            "Moving and set",
+            "Numbers"
+          ],
+          "answer": 0,
+          "why": "Callsigns over pronouns."
+        },
+        {
+          "q": "When combat comms are hot, you should:",
+          "choices": [
+            "Share only the most relevant information, briefly",
+            "Narrate everything you see",
+            "Stay off comms entirely",
+            "Talk over the team lead"
+          ],
+          "answer": 0,
+          "why": "Brevity."
+        },
+        {
+          "q": "In what order do you call contact?",
+          "choices": [
+            "What you have, direction, distance or marker, then the rest",
+            "Distance, then your name",
+            "Your status, then the enemy",
+            "Whatever comes to mind first"
+          ],
+          "answer": 0,
+          "why": "\"Shots south, 170, upper left window, P6 sniper, heavy armor.\""
+        },
+        {
+          "q": "Who talks squad to squad?",
+          "choices": [
+            "Team leads",
+            "Every operator",
+            "Only the medic",
+            "Nobody"
+          ],
+          "answer": 0,
+          "why": "Operators speak to their squad; team leads handle squad-to-squad tactics."
+        },
+        {
+          "q": "What does 10-9 mean?",
+          "choices": [
+            "Say again",
+            "Affirmative",
+            "Out of service",
+            "Use caution"
+          ],
+          "answer": 0,
+          "why": "10-4 is affirmative, 10-9 say again, 10-3 stop transmitting."
+        },
+        {
+          "q": "What does 10-3 mean?",
+          "choices": [
+            "Stop transmitting",
+            "Signal good",
+            "Busy",
+            "In service"
+          ],
+          "answer": 0,
+          "why": "PERMAFLEET radio codes."
+        },
+        {
+          "q": "A member has no mic. Can they take part?",
+          "choices": [
+            "Yes, but they must be able to listen",
+            "No, mics are required",
+            "Only in text chat",
+            "Only as cargo"
+          ],
+          "answer": 0,
+          "why": "If you aren't on voice you're a second-class citizen; no mic is fine if you listen."
+        },
+        {
+          "q": "How are ranks earned?",
+          "choices": [
+            "Participation: show up, attend events, and excel at assigned tasks",
+            "Seniority alone",
+            "Buying ships",
+            "Asking an officer"
+          ],
+          "answer": 0,
+          "why": "Ranks are earned through participation."
+        },
+        {
+          "q": "Which rank makes a member eligible for a squadron?",
+          "choices": [
+            "Prospect IV, and then leadership selects",
+            "Prospect I, automatically",
+            "Any rank, by application only",
+            "Officer rank"
+          ],
+          "answer": 0,
+          "why": "Eligibility isn't selection; leadership selects."
+        },
+        {
+          "q": "How does someone join an elite unit like ALPHA SQUADRON or SHELLBACK?",
+          "choices": [
+            "Earned by performance",
+            "By applying",
+            "By paying dues",
+            "By org seniority"
+          ],
+          "answer": 0,
+          "why": "Elite units are never applied for."
+        },
+        {
+          "q": "What does G00N SQUAD membership require?",
+          "choices": [
+            "Flight School, Ground School, and Officer School",
+            "Any one school",
+            "A ship purchase",
+            "Six months in PERMAFLEET"
+          ],
+          "answer": 0,
+          "why": "All three schools; anyone may nominate, and leadership selects."
+        },
+        {
+          "q": "How are selection disciplines scored?",
+          "choices": [
+            "1 to 5, decided by the officer group",
+            "Pass or fail by one officer",
+            "By kill count",
+            "By member vote"
+          ],
+          "answer": 0,
+          "why": "Modeled on Delta selection, but we tell you the disciplines."
+        },
+        {
+          "q": "What does PERMAFLEET do when it sees a medical beacon?",
+          "choices": [
+            "Takes it",
+            "Ignores it unless paid",
+            "Reports it",
+            "Waits for an officer"
+          ],
+          "answer": 0,
+          "why": "The 24/7 QRF answers."
+        },
+        {
+          "q": "What should an officer do for new players?",
+          "choices": [
+            "Be active and vocal in helping them",
+            "Leave them to the wiki",
+            "Only help org members",
+            "Wait for them to ask in DMs"
+          ],
+          "answer": 0,
+          "why": "We bring people in by helping them learn the game."
+        },
+        {
+          "q": "Who can nominate a candidate for G00N SQUAD?",
+          "choices": [
+            "Any existing member",
+            "Only officers",
+            "Only the candidate",
+            "Nobody"
+          ],
+          "answer": 0,
+          "why": "Any member can nominate; leadership selects."
+        },
+        {
+          "q": "When group operations run, what does \"on the bus\" mean?",
+          "choices": [
+            "Helping the team",
+            "Riding in a transport",
+            "Waiting for orders in voice",
+            "Off duty"
+          ],
+          "answer": 0,
+          "why": "There's no in-between: participate."
+        },
+        {
+          "q": "Taking command of PERMAFLEET, what comes first?",
+          "choices": [
+            "One active objective",
+            "A spawn point",
+            "A comms check",
+            "A head count"
+          ],
+          "answer": 0,
+          "why": "Then comms doctrine, AO, spawn, move together, and lead with your voice."
+        },
+        {
+          "q": "What is an AO?",
+          "choices": [
+            "Area of Operations, a specific planetary body",
+            "An alliance order",
+            "An away objective",
+            "Officer-only chat"
+          ],
+          "answer": 0,
+          "why": "For example \"Crusader, Yela, OM1\"."
+        },
+        {
+          "q": "How many extra missions should a commander run at a time?",
+          "choices": [
+            "No more than two",
+            "As many as possible",
+            "None",
+            "Five"
+          ],
+          "answer": 0,
+          "why": "Always one primary mission shared with the party."
+        },
+        {
+          "q": "Before fleet movements, how do you clear the radio?",
+          "choices": [
+            "Call CHECK CHECK CHECK",
+            "Mute everyone",
+            "Say over",
+            "Post in text"
+          ],
+          "answer": 0,
+          "why": "Confirm all ready before moving."
+        },
+        {
+          "q": "You're ending your session while in command. What do you do?",
+          "choices": [
+            "Transfer command with a clear assignment of duty, ideally with an AAR",
+            "Log off",
+            "Disband the party",
+            "Hand it to whoever speaks first"
+          ],
+          "answer": 0,
+          "why": "HQ must be online at all times."
+        },
+        {
+          "q": "Who calls targets and directs fire for the fleet?",
+          "choices": [
+            "The flight lead",
+            "Every pilot",
+            "The ground lead",
+            "The medic"
+          ],
+          "answer": 0,
+          "why": "The ground lead does the same for the away team."
+        },
+        {
+          "q": "What is Recon's mission?",
+          "choices": [
+            "Victory through information dominance, not combat",
+            "Getting first kills",
+            "Looting first",
+            "Escorting cargo"
+          ],
+          "answer": 0,
+          "why": "Recon is a mindset, not a loadout."
+        },
+        {
+          "q": "A recon cell is compromised. What happens?",
+          "choices": [
+            "The lead calls Phase Echo: disengage, no loot",
+            "Fight it out",
+            "Call the fleet in",
+            "Loot and leave"
+          ],
+          "answer": 0,
+          "why": "Recon lives to report again."
+        },
+        {
+          "q": "What is the recon report format?",
+          "choices": [
+            "Hostiles, armor, location, movement, awareness",
+            "Name, rank, ship",
+            "Distance, then guess",
+            "Whatever is seen first"
+          ],
+          "answer": 0,
+          "why": "\"X hostiles, armor type, location, movement, awareness.\""
+        },
+        {
+          "q": "How is a failed op handled?",
+          "choices": [
+            "Reviewed, not punished, unless discipline was broken",
+            "Removal from the unit",
+            "Public callout",
+            "Ignored"
+          ],
+          "answer": 0,
+          "why": "The after-action review is mandatory."
+        },
+        {
+          "q": "How are recon promotions decided?",
+          "choices": [
+            "By command consensus, on merit",
+            "By time served",
+            "By popularity",
+            "By application"
+          ],
+          "answer": 0,
+          "why": "Earned, not time-based."
+        },
+        {
+          "q": "What do you post after a good fight?",
+          "choices": [
+            "gf",
+            "Nothing",
+            "Your kill count",
+            "A clip"
+          ],
+          "answer": 0,
+          "why": "Don't showboat; pride is beneath us."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+<div class="pfo">
+  <header class="pfo-head">
+    <div>
+      <p class="page-back"><a href="/resources">&larr; Resources</a></p>
+      <div class="brand">
+        <div class="brand-mark">PF</div>
+        <div>
+          <h1>PERMA<span>FLEET</span></h1>
+          <div class="sub">Chain of command // org chart</div>
+        </div>
+      </div>
+    </div>
+    <div class="toolbar">
+      <button class="btn" type="button" data-pfo="export">Export roster</button>
+      <button class="btn" type="button" data-pfo="import">Import roster</button>
+      <button class="btn danger" type="button" data-pfo="clear">Clear all names</button>
+      <input type="file" id="pfo-file" accept=".json,application/json" hidden>
+    </div>
+  </header>
+
+  <div class="chart">
+    <div class="tree" id="pfo-tree"></div>
+  </div>
+
+  <div class="pfo-foot">
+    <span>Add a member to any unit, click a name to edit it, × to remove. The roster stays in this browser; export it to back it up or share it. Built by Kersa for PERMAFLEET officers.</span>
+    <span id="pfo-status" class="status-saved" aria-live="polite">● Saved</span>
+  </div>
+</div>

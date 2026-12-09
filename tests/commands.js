@@ -186,7 +186,7 @@ describe('Discord application commands', function () {
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepStrictEqual(discord.created.map((command) => command.name), ['1v1', 'vote', 'help']);
     assert.strictEqual(discord.client.listenerCount('interactionCreate'), 1);
-    const inBotDms = new Set(['rsi', 'hangar', 'idlerpg', '1v1', 'vote', 'bounty', 'agent']);
+    const inBotDms = new Set(['rsi', 'hangar', 'idlerpg', '1v1', 'vote', 'bounty', 'agent', 'qualify', 'lookup']);
     for (const definition of Commands.DEFINITIONS) {
       if (definition.name === 'market' || definition.name === 'help') assert.deepStrictEqual(definition.contexts, [0, 1, 2], `/${definition.name} runs anywhere`);
       else if (inBotDms.has(definition.name)) assert.deepStrictEqual(definition.contexts, [0, 1], `/${definition.name} also runs in the bot’s DMs`);

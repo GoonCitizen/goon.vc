@@ -311,6 +311,7 @@ describe('goon.vc HTTP', function () {
       market: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-market-test-')), sync: false, rateUrl: null },
       schedule: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-schedule-test-')), tick: false },
       bounties: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-bounties-test-')) },
+      qualifications: { path: fs.mkdtempSync(path.join(os.tmpdir(), 'goonvc-qualifications-test-')) },
       listen: true
     });
     await site.start();
@@ -354,6 +355,13 @@ describe('goon.vc HTTP', function () {
       if (opts.body) req.write(opts.body);
       req.end();
     });
+  }
+
+  // A signed-in session for a Discord account, as cookie + Origin headers.
+  async function signedIn (discordId) {
+    const member = await site.members.memberFor(`discord:${discordId}`, { create: true, via: 'discord', profile: { username: `pilot${discordId.slice(-4)}` } });
+    const token = await site.members._createSession(member.id, 'discord');
+    return { Cookie: `${site.members.settings.cookieName}=${encodeURIComponent(token)}`, Origin: `http://127.0.0.1:${sitePort}` };
   }
 
   it('serves Open Graph tags for each page', async function () {
@@ -761,11 +769,24 @@ describe('goon.vc HTTP', function () {
     assert.strictEqual(listing.status, 200);
     assert.deepStrictEqual(listing.json.tournaments, []);
 
-    const post = (pathname, body, method = 'POST', headers = {}) => fetchJson(pathname, {
-      method,
-      headers: Object.assign({ 'Content-Type': 'application/json' }, headers),
+    const anonymous = (pathname, body) => fetchJson(pathname, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });
+    const pilot = await signedIn('300000000000000001');
+    // remaeus: an operator and a G00N officer on record, so a moderator.
+    const officer = await signedIn('420222636954615808');
+    const post = (pathname, body, method = 'POST', headers = {}, as = pilot) => fetchJson(pathname, {
+      method,
+      headers: Object.assign({ 'Content-Type': 'application/json' }, as, headers),
+      body: JSON.stringify(body)
+    });
+    const moderate = (pathname, body, headers = {}) => post(pathname, body, 'POST', headers, officer);
+    assert.strictEqual((await anonymous('/services/tournaments', { name: 'Nope', startsAt: '2026-10-18T01:00:00Z' })).status, 401, 'signed out, nothing changes');
+    assert.deepStrictEqual((await fetchJson('/services/tournaments')).json.viewer, { signedIn: false, moderator: false });
+    assert.deepStrictEqual((await fetchJson('/services/tournaments', { headers: pilot })).json.viewer, { signedIn: true, moderator: false });
+    assert.deepStrictEqual((await fetchJson('/services/tournaments', { headers: officer })).json.viewer, { signedIn: true, moderator: true });
     const created = await post('/services/tournaments', {
       name: 'Saturday 1v1',
       format: 'double-elimination',
@@ -778,7 +799,12 @@ describe('goon.vc HTTP', function () {
     assert.strictEqual(created.json.id, 'saturday-1v1/2026-10-17');
     assert.strictEqual((await post('/services/tournaments/saturday-1v1', {})).status, 405, 'tournaments are created from the index only');
     const record = `/services/tournaments/saturday-1v1/${created.json.slug}`;
+    assert.strictEqual((await anonymous(`${record}/games`, { match: 'W1-1', side: 0, players: [0, 1] })).status, 401);
     for (let i = 0; i < 2; i++) assert.strictEqual((await post(`${record}/games`, { match: 'W1-1', side: 0, players: [0, 1] })).status, 200);
+    const memberUndo = await post(`${record}/undo`, { match: 'W1-1' });
+    assert.strictEqual(memberUndo.status, 403, 'undo is moderator work');
+    assert.match(memberUndo.json.error, /PERMAFLEET officers/);
+    assert.strictEqual((await post(`${record}/forfeits`, { match: 'L1-1', side: 0 })).status, 403, 'so is a DQ');
     const late = await post(`${record}/players`, { name: 'NOMAD' });
     assert.strictEqual(late.status, 409, 'a two-player bracket has no open seat');
     assert.match(late.json.error, /bracket is full/);
@@ -787,30 +813,32 @@ describe('goon.vc HTTP', function () {
     assert.strictEqual(final.json.status, 'complete');
     assert.strictEqual(final.json.results.champion, 'VIPER');
     assert.strictEqual(final.json.locked, true);
-    const locked = await post(`${record}/undo`, { match: 'F1-1' });
-    assert.strictEqual(locked.status, 401, 'results are locked');
+    const locked = await moderate(`${record}/undo`, { match: 'F1-1' });
+    assert.strictEqual(locked.status, 401, 'results are locked, even for an officer');
     assert.match(locked.json.error, /Unlock it with the password/);
-    assert.strictEqual((await post(`${record}/forfeits`, { match: 'F1-1', side: 1 })).status, 401, 'no DQs after the champion either');
+    assert.strictEqual((await moderate(`${record}/forfeits`, { match: 'F1-1', side: 1 })).status, 401, 'no DQs after the champion either');
     const leagueDuels = async () => (await fetchJson('/services/leagues/open-league')).json.duels.filter((duel) => !duel.voided);
     assert.deepStrictEqual((await leagueDuels()).map((duel) => [duel.winner, duel.loser, duel.score, duel.source.path]), [
       ['VIPER', 'KESTREL', [2, 0], `/tournaments/saturday-1v1/${created.json.slug}`],
       ['VIPER', 'KESTREL', [2, 0], `/tournaments/saturday-1v1/${created.json.slug}`]
     ], 'every set played lands in the Open League');
 
-    assert.strictEqual((await post(`${record}/unlock`, { password: 'nope' })).status, 401);
-    assert.strictEqual((await post(`${record}/unlock`, { password: 'test-password' })).status, 200);
+    assert.strictEqual((await post(`${record}/unlock`, { password: 'test-password' })).status, 403, 'the password alone is not enough');
+    assert.strictEqual((await post(`${record}/games`, { match: 'F1-1', side: 0 }, 'POST', { 'X-Tournament-Password': 'test-password' })).status, 403);
+    assert.strictEqual((await moderate(`${record}/unlock`, { password: 'nope' })).status, 401);
+    assert.strictEqual((await moderate(`${record}/unlock`, { password: 'test-password' })).status, 200);
     const unlocked = { 'X-Tournament-Password': 'test-password' };
-    const reopened = await post(`${record}/undo`, { match: 'F1-1' }, 'POST', unlocked);
+    const reopened = await moderate(`${record}/undo`, { match: 'F1-1' }, unlocked);
     assert.strictEqual(reopened.status, 200);
     assert.deepStrictEqual([reopened.json.status, reopened.json.locked, reopened.json.results], ['live', true, null]);
     assert.strictEqual((await leagueDuels()).length, 0, 'a reopened tournament backs no duels');
     assert.strictEqual((await post(`${record}/games`, { match: 'F1-1', side: 0 })).status, 401, 'still locked while reopened');
-    const rescored = await post(`${record}/games`, { match: 'F1-1', side: 0 }, 'POST', unlocked);
+    const rescored = await moderate(`${record}/games`, { match: 'F1-1', side: 0 }, unlocked);
     assert.strictEqual(rescored.json.results.champion, 'VIPER');
     assert.strictEqual((await leagueDuels()).length, 2, 'and is again once decided');
 
-    for (let i = 0; i < 4; i++) assert.strictEqual((await post(`${record}/unlock`, { password: `guess-${i}` })).status, 401);
-    const throttled = await post(`${record}/unlock`, { password: 'test-password' });
+    for (let i = 0; i < 4; i++) assert.strictEqual((await moderate(`${record}/unlock`, { password: `guess-${i}` })).status, 401);
+    const throttled = await moderate(`${record}/unlock`, { password: 'test-password' });
     assert.strictEqual(throttled.status, 429, 'five wrong passwords lock the address out for a while');
     assert.strictEqual((await fetchJson('/services/tournaments/saturday-1v1/2020-01-01')).status, 404);
     assert.strictEqual((await fetchJson('/services/tournaments/nope')).status, 404);
@@ -841,18 +869,22 @@ describe('goon.vc HTTP', function () {
     const index = await fetchJson('/leagues', { headers: { Accept: 'text/html' } });
     assert.strictEqual(index.status, 200);
     assert.ok(index.body.includes('id="leagues-page"'));
-    assert.ok(index.body.includes('id="league-create-form"'), 'anyone can create a league');
+    assert.ok(index.body.includes('id="league-create-form"'), 'any signed-in member can create a league');
+    assert.ok(index.body.includes('id="league-signin"'), 'and the signed-out are pointed at sign-in');
     assert.ok(index.body.includes('<meta property="og:title" content="LEAGUES — GOON SQUAD">'));
     assert.match(index.body, /<script src="\/scripts\/leagues\.js\?v=[0-9a-f]{12}" defer><\/script>/);
     const resources = index.body.slice(index.body.indexOf('id="resources-page"'));
     assert.ok(resources.slice(0, resources.indexOf('</main>')).includes('href="/leagues"'), 'listed on /resources');
 
     assert.deepStrictEqual((await fetchJson('/services/leagues')).json.leagues.map((league) => [league.id, league.kind]), [['open-league', 'perpetual']], 'one open league by default');
-    const send = (pathname, body, method = 'POST') => fetchJson(pathname, {
+    const pilot = await signedIn('300000000000000002');
+    const officer = await signedIn('420222636954615808');
+    const send = (pathname, body, method = 'POST', as = pilot) => fetchJson(pathname, {
       method,
-      headers: { 'Content-Type': 'application/json' },
+      headers: Object.assign({ 'Content-Type': 'application/json' }, as || {}),
       body: JSON.stringify(body)
     });
+    assert.strictEqual((await send('/services/leagues', { name: 'Signed Out', kind: 'perpetual' }, 'POST', null)).status, 401);
     const created = await send('/services/leagues', { name: 'Friday Ladder', kind: 'seasonal', bestOf: 3 });
     assert.strictEqual(created.status, 201);
     assert.strictEqual(created.json.id, 'friday-ladder');
@@ -864,10 +896,15 @@ describe('goon.vc HTTP', function () {
     assert.strictEqual(duel.status, 201);
     assert.strictEqual(duel.json.seasons[0].standings[0].name, 'VIPER');
     assert.ok(duel.json.seasons[0].standings[0].rating > 1000);
-    assert.strictEqual((await send(`${api}/duels/d1/void`, { reason: 'test' })).json.duels[0].voided.reason, 'test');
-    assert.strictEqual((await send(`${api}/duels/d1/restore`, {})).json.leader.name, 'VIPER');
-    assert.strictEqual((await send(api, { tagline: 'Fridays at 8' }, 'PATCH')).json.tagline, 'Fridays at 8');
-    const season = await send(`${api}/seasons`, { name: 'Season 2' });
+    assert.strictEqual(duel.json.viewer.moderator, false);
+    assert.strictEqual(duel.json.viewer.discord, true, 'a Discord sign-in logs duels');
+    assert.strictEqual((await send(`${api}/duels/d1/void`, { reason: 'test' })).status, 403, 'voiding is moderator work');
+    assert.strictEqual((await send(api, { tagline: 'Nope' }, 'PATCH')).status, 403);
+    assert.strictEqual((await send(`${api}/seasons`, { name: 'Season 2' })).status, 403);
+    assert.strictEqual((await send(`${api}/duels/d1/void`, { reason: 'test' }, 'POST', officer)).json.duels[0].voided.reason, 'test');
+    assert.strictEqual((await send(`${api}/duels/d1/restore`, {}, 'POST', officer)).json.leader.name, 'VIPER');
+    assert.strictEqual((await send(api, { tagline: 'Fridays at 8' }, 'PATCH', officer)).json.tagline, 'Fridays at 8');
+    const season = await send(`${api}/seasons`, { name: 'Season 2' }, 'POST', officer);
     assert.strictEqual(season.status, 201);
     assert.strictEqual(season.json.seasons[0].champion, 'VIPER');
     assert.strictEqual((await fetchJson('/services/leagues/nope')).status, 404);
@@ -1224,8 +1261,47 @@ describe('goon.vc HTTP', function () {
       assert.ok(res.body.includes(`sha256 ${file.sha256}`), `${file.platform} checksum`);
     }
     if (manifest.files.length) {
-      assert.ok(res.body.includes('class="goon-button gooncitizen-fallback"'), 'Discord fallback when no installer is on the server');
+      assert.ok(res.body.includes('class="goon-button download-fallback"'), 'Discord fallback when no installer is on the server');
       assert.ok(res.body.includes("querySelectorAll('a[data-download]')"), 'availability check');
+    }
+  });
+
+  it('highlights Passport on /resources and serves its ZIP and CRX page', async function () {
+    const page = await fetchJson('/resources/passport', { headers: { Accept: 'text/html' } });
+    assert.strictEqual(page.status, 200);
+    assert.ok(page.body.includes('<title>Fabric Passport — GOON SQUAD</title>'));
+    const index = page.body.slice(page.body.indexOf('id="resources-page"'));
+    const hero = index.slice(index.indexOf('<section class="resources-hero"'), index.indexOf('<div class="operations-grid">'));
+    assert.ok(hero.includes('<h2><a href="/resources/passport">Fabric Passport</a></h2>'), 'the hero sits above the cards');
+    assert.ok(hero.includes('src="/resources/passport.png"'));
+    assert.ok(index.includes('<h2 class="operation-name"><a href="/resources/passport">Fabric Passport</a></h2>'), 'and has a card');
+    const passport = page.body.slice(page.body.indexOf('<main id="passport-page"'));
+    const main = passport.slice(0, passport.indexOf('</main>'));
+    assert.ok(main.includes('Load unpacked'));
+    assert.ok(main.includes('mpmnhofkfijhfjpjkdkmbndmpnkpaoem'), 'the CRX extension id');
+    const manifest = require('../assets/downloads/passport/index.json');
+    assert.deepStrictEqual(manifest.files.map((f) => f.platform).sort(), ['crx', 'zip']);
+    for (const file of manifest.files) {
+      assert.ok(main.includes(`href="${file.href}" data-download download>`), `${file.platform} download`);
+      assert.ok(main.includes(`sha256 ${file.sha256}`), `${file.platform} checksum`);
+    }
+    assert.ok(page.body.includes('document.getElementById("passport-page")'), 'availability check');
+  });
+
+  it('hosts the community tools under /resources', async function () {
+    const page = await fetchJson('/resources/headhunters-rep-ledger', { headers: { Accept: 'text/html' } });
+    assert.strictEqual(page.status, 200);
+    for (const id of ['headhunters-rep-ledger', 'permafleet-org-chart']) {
+      assert.ok(page.body.includes(`<main class="tool-page" id="tool-${id}" data-path="/resources/${id}"`), id);
+      assert.ok(page.body.includes(`data-script="/tool-scripts/${id}.js"`), `${id} script`);
+      assert.ok(page.body.includes(`<h2 class="operation-name"><a href="/resources/${id}">`), `${id} card`);
+    }
+    assert.ok(page.body.includes('id="hh-rep"'), 'ledger ids are prefixed');
+    assert.ok(page.body.includes('id="pfo-tree"'));
+    assert.ok(!/<link[^>]+fonts\.googleapis/.test(page.body), 'no outside fonts');
+    for (const id of ['headhunters-rep-ledger', 'permafleet-org-chart']) {
+      const script = await fetchJson(`/tool-scripts/${id}.js`);
+      assert.strictEqual(script.status, 200, `${id} script served`);
     }
   });
 

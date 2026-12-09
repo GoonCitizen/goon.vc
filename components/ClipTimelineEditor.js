@@ -21,7 +21,9 @@ const clientScript = require('../functions/clientScript');
  * API (relative to src): `GET /` clips + status, `GET /sessions`,
  * `PATCH /<clip>` `{ recordedAt?, syncOffsetMs? }`, `POST /refresh`,
  * `GET|POST /projects`, `GET|PATCH /projects/<id>` `{ revision, name, segments }`,
- * `POST /projects/<id>/renders`. Clips carry `proxyUrl` / `thumbsUrl` and
+ * `POST /projects/<id>/renders`, `GET /projects/<id>/export?format=`, and
+ * `POST /projects/import` / `POST /projects/<id>/import` (the timeline file as
+ * the body; `filename`, `revision`, `session` in the query). Clips carry `proxyUrl` / `thumbsUrl` and
  * `proxy.thumbs` `{ every, count, columns, rows, width, height }` for the sprite.
  * A screenshot (`media: 'image'`) shows as an image for its `durationMs` (the
  * library's `stills.seconds`); in the program its segment is `{ in: 0, out }`,
@@ -33,7 +35,11 @@ const clientScript = require('../functions/clientScript');
  *
  * While editing, Add All puts every playable clip of the session into the
  * program in recording order (within the project limits on `GET /`), and
- * Remove All empties it.
+ * Remove All empties it. Export downloads the saved project as a timeline
+ * for another editor (the project's `exports`: OpenTimelineIO, EDL, Final
+ * Cut Pro 7 XML, FCPXML); Import reads one back as a new revision, or, while
+ * browsing, as a new project. The project bar links the project's video page
+ * (`videoPath`).
  *
  * Keys: Space play/pause, I / O mark in / out, Enter add to program,
  * Delete remove the selected segment, ← / → step a frame, Ctrl+S save.
@@ -124,6 +130,8 @@ function defineClipTimelineEditor (root) {
     .bar .grow { flex: 1 1 auto; }
     .bar input[name=name] { flex: 1 1 14em; font-weight: 700; min-width: 10em; }
     .bar select { max-width: 100%; }
+    .bar a.link { color: #ccc; font-size: 0.9em; }
+    .file { display: none; }
     .status { margin: 0 0 0.6em; min-height: 1.2em; }
     .stage { display: grid; gap: 0.75em; grid-template-columns: minmax(0, 3fr) minmax(14em, 2fr); margin-bottom: 0.75em; }
     @media (max-width: 760px) { .stage { grid-template-columns: 1fr; } }
@@ -187,7 +195,11 @@ function defineClipTimelineEditor (root) {
         <span class="muted" data-ref="revision"></span>
         <button type="button" data-action="save" data-ref="saveButton">Save</button>
         <button type="button" class="primary" data-action="render" data-ref="renderButton">Render</button>
+        <select data-ref="exportSelect" aria-label="Export the timeline for another editor"><option value="">Export…</option></select>
+        <button type="button" data-action="import" data-ref="importButton" title="Replace the program with a timeline from another editor">Import…</button>
+        <a class="link" data-ref="videoLink" href="#">Video page</a>
       </div>
+      <input type="file" class="file" data-ref="importFile" accept=".otio,.edl,.xml,.fcpxml" aria-label="Timeline file">
       <div class="bar">
         <label>Session <select data-ref="session" aria-label="Recording session"></select></label>
         <span class="grow"></span>
@@ -231,6 +243,7 @@ function defineClipTimelineEditor (root) {
         <div class="bar" data-ref="createBar">
           <input name="new-project" maxlength="80" placeholder="New project name" aria-label="New project name">
           <button type="button" class="primary" data-action="create">Start a project from this session</button>
+          <button type="button" data-action="import" title="OpenTimelineIO, CMX 3600 EDL, Final Cut Pro 7 XML, or FCPXML">Import a timeline…</button>
         </div>
         <div data-ref="projects"></div>
       </div>
@@ -458,6 +471,17 @@ function defineClipTimelineEditor (root) {
       this.ref.addAll.classList.toggle('hidden', !canEdit);
       this.ref.removeAll.classList.toggle('hidden', !canEdit);
       this.ref.createBar.classList.toggle('hidden', !canEdit);
+      this.ref.importButton.classList.toggle('hidden', !canEdit);
+      if (editing) {
+        const project = this.state.project;
+        this.ref.videoLink.classList.toggle('hidden', !project.videoPath);
+        if (project.videoPath) this.ref.videoLink.href = project.videoPath;
+        const exports = project.exports || [];
+        this.ref.exportSelect.classList.toggle('hidden', !exports.length);
+        if (this.ref.exportSelect.options.length !== exports.length + 1) {
+          this.ref.exportSelect.innerHTML = '<option value="">Export…</option>' + exports.map((row) => `<option value="${esc(row.url)}">${esc(row.label)} (.${esc(row.ext)})</option>`).join('');
+        }
+      }
       this.shadowRoot.querySelector('input[name=name]').readOnly = !canEdit;
       this.ref.notes.readOnly = !canEdit;
       this.shadowRoot.querySelector('[data-action="refresh"]').classList.toggle('hidden', !this.state.polling || !canEdit);
@@ -1125,6 +1149,61 @@ function defineClipTimelineEditor (root) {
       }
     }
 
+    async _export (url) {
+      if (!url || !this.editing) return;
+      if (this.state.dirty) {
+        if (!this.canEdit) return this._status('Exporting the saved project; your unsaved changes are not in it.');
+        if (!await this._save()) return;
+      }
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', '');
+      this.shadowRoot.appendChild(link);
+      link.click();
+      link.remove();
+    }
+
+    async _import (file) {
+      if (!file) return;
+      if (!this.canEdit) return this._failed({ status: 401 });
+      const editing = this.editing;
+      if (editing && this.state.dirty && !window.confirm('Replace the program with this timeline? Your unsaved changes will be lost.')) return;
+      const query = new URLSearchParams({ filename: file.name });
+      if (editing) query.set('revision', String(this.state.project.revision));
+      else if (this.state.sessionId) query.set('session', this.state.sessionId);
+      const url = editing ? `/projects/${encodeURIComponent(this.state.project.id)}/import` : '/projects/import';
+      this._status(`Importing ${file.name}…`);
+      try {
+        const res = await fetch(`${this.api}${url}?${query}`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/octet-stream' },
+          body: file
+        });
+        let data = null;
+        try { data = await res.json(); } catch (_) { data = null; }
+        if (!res.ok) {
+          const error = new Error((data && data.error) || `Import failed (${res.status})`);
+          error.status = res.status;
+          throw error;
+        }
+        const warned = (data.warnings || []).length ? ` ${data.warnings.join(' ')}` : '';
+        if (!editing) {
+          this._open(data.project.id);
+          return;
+        }
+        this.state.project = data.project;
+        this.state.segments = data.project.segments.slice();
+        this.state.segmentIndex = null;
+        this.state.dirty = false;
+        this._renderAll();
+        this._status(`Imported ${data.project.segments.length} segments from ${String(data.format).toUpperCase()} as revision ${data.project.revision}.${warned}`, !!warned);
+        this.dispatchEvent(new CustomEvent('projectsave', { detail: { id: data.project.id, revision: data.project.revision } }));
+      } catch (error) {
+        this._failed(error);
+      }
+    }
+
     _open (id) {
       const path = `${this.base}/projects/${encodeURIComponent(id)}`;
       const event = new CustomEvent('projectopen', { detail: { id, path }, cancelable: true });
@@ -1201,6 +1280,16 @@ function defineClipTimelineEditor (root) {
       this.ref.notes.addEventListener('input', () => {
         this.state.dirty = true;
         this._renderRevision();
+      });
+      this.ref.importFile.addEventListener('change', () => {
+        const file = this.ref.importFile.files && this.ref.importFile.files[0];
+        this.ref.importFile.value = '';
+        this._import(file);
+      });
+      this.ref.exportSelect.addEventListener('change', () => {
+        const url = this.ref.exportSelect.value;
+        this.ref.exportSelect.value = '';
+        this._export(url);
       });
       sr.querySelector('input[name=name]').addEventListener('input', () => {
         this.state.dirty = true;
@@ -1296,6 +1385,7 @@ function defineClipTimelineEditor (root) {
           case 'save': return this._save();
           case 'render': return this._render();
           case 'create': return this._create();
+          case 'import': return this.ref.importFile.click();
           case 'refresh': return this._refreshDiscord();
           case 'set-recorded': {
             const input = sr.querySelector('[data-ref-recorded]');

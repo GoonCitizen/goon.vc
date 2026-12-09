@@ -200,6 +200,7 @@ class Leagues {
    * @param {string} [settings.path] Store directory.
    * @param {string} [settings.basePath] Site path of the league pages (for link previews).
    * @param {Function} [settings.identify] `async (req) => displayName|null` for the change log.
+   * @param {Function} [settings.viewer] `async (req) => { signedIn, name, moderator, discord }`. When set, every change needs a signed-in member (401), logging a duel needs a linked Discord account or a moderator (403), and editing a league, starting a season, voiding, restoring, or editing a duel needs a moderator (403); responses carry `viewer { signedIn, moderator }`. Without it, anyone may write (a library with no sign-in).
    * @param {string} [settings.password] Unlocks edits to logged duels; without one they stay as logged (void and log again instead).
    * @param {Array<Object>} [settings.defaults] Leagues created on start when their id is free (same shape as {@link Leagues#createLeague}).
    * @param {number} [settings.proposalTtlMs] How long a proposed duel waits for confirmation (default 7 days).
@@ -212,6 +213,7 @@ class Leagues {
       path: './stores/leagues',
       basePath: '/leagues',
       identify: null,
+      viewer: null,
       password: null,
       defaults: [OPEN_LEAGUE],
       proposalTtlMs: PROPOSAL_TTL_MS,
@@ -232,6 +234,28 @@ class Leagues {
     const expected = this.settings.password;
     if (!expected || typeof password !== 'string' || !password) return false;
     return crypto.timingSafeEqual(digest(password), digest(expected));
+  }
+
+  /**
+   * Who is asking. Without a `viewer` hook everyone may write and moderate.
+   * @returns {Promise<{ signedIn: boolean, name: string|null, moderator: boolean, discord: boolean, known: boolean }>}
+   */
+  async _viewer (req, method) {
+    if (typeof this.settings.viewer === 'function') {
+      const seen = await Promise.resolve(this.settings.viewer(req)).catch(() => null);
+      const signedIn = !!(seen && seen.signedIn);
+      return {
+        signedIn,
+        name: signedIn ? (seen.name || null) : null,
+        moderator: signedIn && seen.moderator === true,
+        discord: signedIn && seen.discord === true,
+        known: true
+      };
+    }
+    const name = typeof this.settings.identify === 'function' && method !== 'GET'
+      ? await Promise.resolve(this.settings.identify(req)).catch(() => null)
+      : null;
+    return { signedIn: true, name: name || null, moderator: true, discord: true, known: false };
   }
 
   async start () {
@@ -925,11 +949,26 @@ class Leagues {
       const parts = pathname.slice(BASE.length).split('/').filter(Boolean);
       const body = (req.body && typeof req.body === 'object') ? req.body : {};
       Promise.resolve().then(async () => {
-        const by = typeof this.settings.identify === 'function' && method !== 'GET'
-          ? await Promise.resolve(this.settings.identify(req)).catch(() => null)
-          : null;
+        const viewer = await this._viewer(req, method);
+        const by = viewer.name;
+        const seen = (payload) => viewer.known ? Object.assign({}, payload, { viewer: { signedIn: viewer.signedIn, moderator: viewer.moderator, discord: viewer.discord } }) : payload;
         const [id, collection, itemId, action] = parts;
         const unlocking = parts.length === 2 && collection === 'unlock';
+        if (method !== 'GET' && !viewer.signedIn) throw fail(401, 'Sign in to change leagues.');
+        // Logging a duel needs a member we can find again by Discord account
+        // (or a moderator); /1v1 on Discord is the other way in.
+        if (method === 'POST' && parts.length === 2 && collection === 'duels' && !viewer.discord && !viewer.moderator) {
+          throw fail(403, 'Link your Discord account to log duels, or use /1v1 on Discord.');
+        }
+        // Editing a league or its results is moderator work.
+        const moderating = method !== 'GET' && (
+          (parts.length === 1 && method === 'PATCH') ||
+          (parts.length === 2 && (unlocking || collection === 'seasons')) ||
+          (parts.length >= 3 && collection === 'duels')
+        );
+        if (moderating && !viewer.moderator) {
+          throw fail(403, 'Only PERMAFLEET officers can edit leagues, start seasons, or void and edit duels.');
+        }
         const offered = unlocking ? body.password : req.headers && req.headers[PASSWORD_HEADER];
         const password = method !== 'GET' && typeof offered === 'string' && offered ? offered : undefined;
         if (password && this.settings.password) {
@@ -941,30 +980,30 @@ class Leagues {
           }
         }
         if (!parts.length) {
-          if (method === 'GET') return [200, { leagues: await this.listLeagues() }];
-          if (method === 'POST') return [201, await this.createLeague(body, by)];
+          if (method === 'GET') return [200, seen({ leagues: await this.listLeagues() })];
+          if (method === 'POST') return [201, seen(await this.createLeague(body, by))];
         } else if (parts.length === 1) {
           if (method === 'GET') {
             const league = await this.getLeague(id);
             if (!league) throw fail(404, 'No such league.');
-            return [200, league];
+            return [200, seen(league)];
           }
-          if (method === 'PATCH') return [200, await this.updateLeague(id, body, by)];
+          if (method === 'PATCH') return [200, seen(await this.updateLeague(id, body, by))];
         } else if (parts.length === 2) {
           if (collection === 'handles' && method === 'GET') {
             if (!await this._get(id)) throw fail(404, 'No such league.');
             const query = new URL(req.originalUrl || req.url, 'http://localhost').searchParams.get('query');
             return [200, { handles: await this.findHandles(query) }];
           }
-          if (unlocking && method === 'POST') return [200, await this.unlock(id, password)];
-          if (collection === 'players' && method === 'POST') return [200, await this.addPlayer(id, body.name, by)];
-          if (collection === 'duels' && method === 'POST') return [201, await this.logDuel(id, body, by)];
-          if (collection === 'seasons' && method === 'POST') return [201, await this.startSeason(id, body, by)];
+          if (unlocking && method === 'POST') return [200, seen(await this.unlock(id, password))];
+          if (collection === 'players' && method === 'POST') return [200, seen(await this.addPlayer(id, body.name, by))];
+          if (collection === 'duels' && method === 'POST') return [201, seen(await this.logDuel(id, body, by))];
+          if (collection === 'seasons' && method === 'POST') return [201, seen(await this.startSeason(id, body, by))];
         } else if (parts.length === 3 && collection === 'duels' && method === 'PATCH') {
-          return [200, await this.editDuel(id, itemId, body, by, password)];
+          return [200, seen(await this.editDuel(id, itemId, body, by, password))];
         } else if (parts.length === 4 && collection === 'duels' && method === 'POST') {
-          if (action === 'void') return [200, await this.voidDuel(id, itemId, body, by)];
-          if (action === 'restore') return [200, await this.restoreDuel(id, itemId, by)];
+          if (action === 'void') return [200, seen(await this.voidDuel(id, itemId, body, by))];
+          if (action === 'restore') return [200, seen(await this.restoreDuel(id, itemId, by))];
         }
         throw fail(parts.length > 4 ? 404 : 405, parts.length > 4 ? 'Not found' : 'Method not allowed');
       }).then(([status, payload]) => sendJson(res, status, payload), (error) => {

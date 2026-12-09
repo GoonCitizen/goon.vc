@@ -1,0 +1,25 @@
+{
+  "name": "Fabric Passport",
+  "version": "0.1.0",
+  "generatedAt": "2026-12-07T00:27:03.351Z",
+  "files": [
+    {
+      "platform": "zip",
+      "label": "Download ZIP",
+      "version": "0.1.0",
+      "href": "/downloads/passport/fabric-passport-v0.1.0.zip",
+      "size": 7001575,
+      "sha256": "92043dd3642b795e2fc9e906af1eec08a926a7191b714b567afa47a1fc77897a",
+      "builtAt": "2026-11-28T00:27:37.979Z"
+    },
+    {
+      "platform": "crx",
+      "label": "Download CRX",
+      "version": "0.1.0",
+      "href": "/downloads/passport/fabric-passport-v0.1.0.crx",
+      "size": 7000709,
+      "sha256": "ddf7db9880dc575a52f4636e564f99cda734667dc22196e6605be8f637390db1",
+      "builtAt": "2026-12-07T00:25:26.792Z"
+    }
+  ]
+}

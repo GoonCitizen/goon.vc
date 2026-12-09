@@ -60,7 +60,7 @@ function renderFooter (props) {
  * @returns {string}
  */
 function renderIndexHtml (props) {
-  return `<main id="tournaments-page" class="tournaments-page" data-api="${API}" data-base="${escapeHtml(props.basePath)}">
+  return `<main id="tournaments-page" class="tournaments-page" data-api="${API}" data-base="${escapeHtml(props.basePath)}" data-login="${escapeHtml(props.loginPath)}">
       <h1>${props.heading}</h1>
       <p class="operations-intro">${props.intro}</p>
       <section class="tournament-section">
@@ -70,6 +70,7 @@ function renderIndexHtml (props) {
       <section class="tournament-section">
         <h2>New tournament</h2>
         <p class="tournament-muted">Pick a name, format, and start time. The bracket and every result are kept on record, and once there’s a champion every set played counts as a duel in the <a href="/leagues/open-league">Open League</a>.</p>
+        <p class="tournament-muted" id="tournament-signin" hidden><a href="${escapeHtml(props.loginPath)}">Sign in</a> to create a tournament or score games.</p>
         <form class="tournament-form" id="tournament-create-form">
           <label>Name <input name="name" maxlength="48" required placeholder="Gladius Cup"></label>
           <label>Tagline <input name="tagline" maxlength="120"></label>
@@ -105,7 +106,7 @@ function renderIndexHtml (props) {
  * @returns {string}
  */
 function renderTournamentPageHtml (props) {
-  return `<main id="tournament-page" class="tournament-page" data-api="${API}" data-base="${escapeHtml(props.basePath)}" data-site-title="${escapeHtml(props.siteTitle || '')}">
+  return `<main id="tournament-page" class="tournament-page" data-api="${API}" data-base="${escapeHtml(props.basePath)}" data-login="${escapeHtml(props.loginPath)}" data-site-title="${escapeHtml(props.siteTitle || '')}">
       <p class="page-back"><a id="tournament-back" href="${escapeHtml(props.basePath)}">&larr; Tournaments</a></p>
       <div class="tournament-view" id="tournament-view"><p class="tournament-muted">Loading…</p></div>
       <section class="tournament-log" id="tournament-log" hidden></section>
@@ -131,6 +132,7 @@ function client () {
   if (!host) return;
   const base = (host.getAttribute('data-base') || '/tournaments').replace(/\/+$/, '');
   const api = host.getAttribute('data-api') || '/services/tournaments';
+  const login = host.getAttribute('data-login') || '/sessions';
   const siteTitle = (pageEl && pageEl.getAttribute('data-site-title')) || 'GOON SQUAD';
   const path = (window.location.pathname || '/').replace(/\/+$/, '');
   const visitorZone = (() => {
@@ -207,6 +209,15 @@ function client () {
 
   /* ---------- index ---------- */
 
+  // Creating a tournament needs a signed-in member.
+  function signedOut (viewer) {
+    if (!viewer || viewer.signedIn) return;
+    const form = document.getElementById('tournament-create-form');
+    const signin = document.getElementById('tournament-signin');
+    if (form) form.hidden = true;
+    if (signin) signin.hidden = false;
+  }
+
   async function showIndex () {
     const form = document.getElementById('tournament-create-form');
     if (form) {
@@ -232,6 +243,7 @@ function client () {
         } catch (error) {
           note(form, error.message, true);
           button.disabled = false;
+          if (error.status === 401) signedOut({ signedIn: false });
         }
       });
     }
@@ -239,6 +251,7 @@ function client () {
     try {
       const data = await request('GET', api);
       if (history) history.innerHTML = historyTable(data.tournaments.slice(0, 100), true);
+      signedOut(data.viewer);
     } catch (error) {
       if (history) history.innerHTML = `<p class="tournament-muted">Results are unavailable right now (${esc(error.message)}).</p>`;
     }
@@ -292,7 +305,7 @@ function client () {
     document.title = `${record.name} — ${when(record.startsAt, { weekday: undefined, hour: undefined, minute: undefined })} — ${siteTitle}`;
     view.classList.add('wide');
     const description = record.summary || record.tagline;
-    view.innerHTML = `<tournament-bracket src="${esc(src)}" class="tournament-element"${description ? ` description="${esc(description)}"` : ''}></tournament-bracket>`;
+    view.innerHTML = `<tournament-bracket src="${esc(src)}" login="${esc(login)}" class="tournament-element"${description ? ` description="${esc(description)}"` : ''}></tournament-bracket>`;
     const renderLog = (data) => {
       log.hidden = false;
       log.innerHTML = `<h2>On record</h2><ol>${(data.log || []).map(logLine).join('')}</ol>`;

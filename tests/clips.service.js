@@ -555,6 +555,76 @@ describe('clips', function () {
       assert.strictEqual((await request('GET', `/services/clips/renders/${queued.json.id}/file`)).status, 409);
     });
 
+    it('exports projects for other editors, imports them back, and lists them as videos', async function () {
+      const created = await request('POST', '/services/clips/projects', { body: { name: 'Round trip', segments: [{ clipId: '5001', in: 1, out: 3.5 }, { clipId: '5001', in: 4, out: 5, audio: 'mute', volume: 1 }] } });
+      assert.strictEqual(created.status, 201, created.raw);
+      const id = created.json.id;
+      assert.deepStrictEqual(created.json.exports.map((row) => row.format), ['otio', 'edl', 'xmeml', 'fcpxml']);
+      assert.strictEqual(created.json.videoPath, `/videos/${id}`);
+      for (const row of created.json.exports) {
+        const file = await request('GET', row.url, { member: false });
+        assert.strictEqual(file.status, 200, `${row.format}: ${file.raw}`);
+        assert.match(file.headers['content-disposition'], new RegExp(`attachment; filename="Round-trip-r1\\.${row.ext}"`));
+        assert.ok(file.raw.includes('goon-5001.mp4'), `${row.format} names the source`);
+        assert.ok(file.raw.includes('/services/clips/5001/media'), `${row.format} links the media`);
+        assert.ok(!/7001|authorId/.test(file.raw), 'no member ids');
+        const back = await request('POST', '/services/clips/projects/import', { body: { content: file.raw, filename: `cut.${row.ext}` } });
+        assert.strictEqual(back.status, 201, `${row.format}: ${back.raw}`);
+        assert.strictEqual(back.json.format, row.format);
+        assert.deepStrictEqual(back.json.project.segments, created.json.segments, `${row.format} round-trips`);
+        assert.strictEqual(back.json.project.log[0].type, 'import');
+      }
+      assert.strictEqual((await request('GET', `/services/clips/projects/${id}/export?format=mov`)).status, 400);
+      assert.strictEqual((await request('POST', '/services/clips/projects/import', { member: false, body: { content: 'TITLE: x' } })).status, 401);
+
+      const edl = 'TITLE: Recut\r\n001  AX       V     C        00:00:00:12 00:00:02:00 01:00:00:00 01:00:01:18\r\n* FROM CLIP NAME: Star Citizen 2026.10.19 - 21.33.12.02.DVR.mp4\r\n002  AX       V     C        00:00:00:00 00:00:01:00 01:00:01:18 01:00:02:18\r\n* FROM CLIP NAME: holiday.mov\r\n';
+      const recut = await request('POST', `/services/clips/projects/${id}/import`, { body: { content: edl, filename: 'recut.edl', revision: 1 } });
+      assert.strictEqual(recut.status, 200, recut.raw);
+      assert.strictEqual(recut.json.project.revision, 2);
+      assert.deepStrictEqual(recut.json.project.segments, [{ clipId: '5001', in: 0.4, out: 2, audio: 'mute', volume: 1 }], 'matched by the Discord file name');
+      assert.match(recut.json.warnings.join(' '), /Skipped holiday\.mov/);
+      assert.strictEqual((await request('POST', `/services/clips/projects/${id}/import`, { body: { content: edl, revision: 1 } })).status, 409, 'stale revision');
+      assert.strictEqual((await request('POST', `/services/clips/projects/${id}/import`, { body: { content: 'TITLE: x\n001  AX  V  C  00:00:00:00 00:00:01:00 00:00:00:00 00:00:01:00\n* FROM CLIP NAME: nothing.mp4\n' } })).status, 400);
+
+      const media = await request('GET', '/services/clips/5001/media', { member: false });
+      assert.strictEqual(media.status, 200);
+      assert.strictEqual(media.headers['content-disposition'], 'attachment; filename="goon-5001.mp4"');
+      assert.strictEqual((await request('GET', `/services/clips/${M2}-l0/media`)).status, 404);
+
+      const videos = await request('GET', '/services/clips/videos', { member: false });
+      assert.strictEqual(videos.status, 200);
+      const card = videos.json.videos.find((video) => video.id === id);
+      assert.strictEqual(card.status, 'draft');
+      assert.strictEqual(card.video, null);
+      assert.strictEqual(card.poster.clipId, '5001');
+      assert.deepStrictEqual(card.pilots, ['[G00N] Ace']);
+      assert.strictEqual(card.editPath, `/clips/projects/${id}`);
+      const rendered = videos.json.videos.find((video) => video.name === 'Hathor raid');
+      assert.ok(rendered.video && rendered.video.fileUrl, 'the finished render is the video');
+      const one = await request('GET', `/services/clips/videos/${id}`, { member: false });
+      assert.strictEqual(one.json.clips['5001'].proxyUrl, '/services/clips/5001/proxy');
+      assert.deepStrictEqual(one.json.segments, recut.json.project.segments, 'the program, not a count');
+      assert.strictEqual(one.json.status, 'draft');
+      assert.strictEqual(one.json.exports.length, 4);
+      assert.ok(!/7001|authorId/.test(one.raw), 'no member ids');
+      assert.strictEqual((await request('GET', '/services/clips/videos/nope')).status, 404);
+      assert.deepStrictEqual(await clips.page(`/videos/${id}`), { path: `/videos/${id}`, title: 'Round trip', description: 'A squad film from our Discord clips. 1 cut, 2 seconds.' });
+    });
+
+    it('reads a raw timeline upload with its name in the query', async function () {
+      const { Readable } = require('stream');
+      const body = Buffer.from('TITLE: Raw\n001  AX       B     C        00:00:01:00 00:00:02:00 00:00:00:00 00:00:01:00\n* FROM CLIP NAME: goon-5001.mp4\n');
+      const req = Readable.from([body]);
+      req.url = '/services/clips/projects/import?filename=raw.edl&name=From%20Resolve';
+      req.body = {};
+      const input = await clips._importBody(req);
+      assert.strictEqual(input.filename, 'raw.edl');
+      assert.strictEqual(input.name, 'From Resolve');
+      const result = await clips.importProject(input, 'Ace');
+      assert.strictEqual(result.project.name, 'From Resolve');
+      assert.deepStrictEqual(result.project.segments, [{ clipId: '5001', in: 1, out: 2, audio: 'on', volume: 1 }]);
+    });
+
     it('keeps serving stored clips while Discord is down', async function () {
       discordUp = false;
       await assert.rejects(clips.refresh(), /ENOTFOUND/);

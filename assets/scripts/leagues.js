@@ -9,6 +9,7 @@
   const base = (host.getAttribute('data-base') || '/leagues').replace(/\/+$/, '');
   const api = host.getAttribute('data-api') || '/services/leagues';
   const siteTitle = (pageEl && pageEl.getAttribute('data-site-title')) || 'GOON SQUAD';
+  const login = host.getAttribute('data-login') || '/sessions';
   const path = (window.location.pathname || '/').replace(/\/+$/, '');
   let password = null;
 
@@ -84,6 +85,15 @@
     </table>`;
   }
 
+  // Starting a league needs a signed-in member.
+  function signedOut (viewer) {
+    if (!viewer || viewer.signedIn) return;
+    const form = document.getElementById('league-create-form');
+    const signin = document.getElementById('league-signin');
+    if (form) form.hidden = true;
+    if (signin) signin.hidden = false;
+  }
+
   async function showIndex () {
     const form = document.getElementById('league-create-form');
     if (form) {
@@ -110,6 +120,7 @@
         } catch (error) {
           note(form, error.message, true);
           busy(form, false);
+          if (error.status === 401) signedOut({ signedIn: false });
         }
       });
     }
@@ -117,6 +128,7 @@
     try {
       const data = await request('GET', api);
       if (list) list.innerHTML = listTable(data.leagues);
+      signedOut(data.viewer);
     } catch (error) {
       if (list) list.innerHTML = `<p class="tournament-muted">Leagues are unavailable right now (${esc(error.message)}).</p>`;
     }
@@ -266,11 +278,19 @@
     const latest = league.seasons[league.seasons.length - 1];
     const season = league.seasons.find((entry) => entry.number === seasonNumber) || latest;
     const open = season.status === 'active';
-    const editing = open && !!password;
+    // Signed in to add pilots; a linked Discord account to log duels; a
+    // moderator (an operator or a PERMAFLEET officer) to void, edit, start
+    // seasons, or edit the league (and to log duels without Discord).
+    const viewer = league.viewer || null;
+    const canWrite = !viewer || viewer.signedIn === true;
+    const canModerate = !viewer || viewer.moderator === true;
+    const canLog = canModerate || !viewer || viewer.discord === true;
+    if (!canModerate) password = null;
+    const editing = open && canModerate && !!password;
     const seasonal = league.kind === 'seasonal';
     document.title = `${league.name} — ${siteTitle}`;
-    view.classList.toggle('has-lock', open);
-    const lock = open
+    view.classList.toggle('has-lock', open && canModerate);
+    const lock = open && canModerate
       ? `<button class="league-lock${editing ? ' open' : ''}" id="league-lock" type="button" aria-label="${editing ? 'Lock editing again' : 'Unlock to edit past results'}" title="${editing ? 'Unlocked: click to lock' : 'Locked: enter the password to edit past results'}">${padlock(editing)}</button>
         <form class="tournament-form league-unlock" id="league-unlock" hidden>
           <p class="tournament-muted">Logged duels are on record. Enter the password to edit them.</p>
@@ -290,7 +310,17 @@
       ? `<p class="tournament-muted">${esc(season.name)}: started ${esc(when(season.startedAt))}${season.endedAt ? `, closed ${esc(when(season.endedAt))}` : season.endsAt ? `, planned to end ${esc(when(season.endsAt))}` : ''}.${!open && season.champion ? ` <strong>${esc(season.champion)}</strong> finished first.` : ''}</p>`
       : '';
     const players = pilotOptions(league.players, '', []);
-    const duelForm = open
+    const duelForm = open && !canWrite
+      ? `<section class="tournament-section">
+          <h2>Log a duel</h2>
+          <p class="tournament-muted" id="league-duel-signin"><a href="${esc(login)}">Sign in with Discord</a> to log duels or add pilots. You can also log a duel with <code>/1v1</code> on Discord.</p>
+        </section>`
+      : open && !canLog
+      ? `<section class="tournament-section">
+          <h2>Log a duel</h2>
+          <p class="tournament-muted" id="league-duel-link"><a href="${esc(login)}">Link your Discord account</a> to log duels here, or use <code>/1v1</code> on Discord.</p>
+        </section>`
+      : open
       ? `<section class="tournament-section">
           <h2>Log a duel</h2>
           <form class="tournament-form" id="league-duel-form">
@@ -311,7 +341,7 @@
           </form>
         </section>`
       : '';
-    const seasonForm = seasonal && open
+    const seasonForm = seasonal && open && canModerate
       ? `<details>
             <summary>Start the next season</summary>
             <form class="tournament-form" id="league-season-form">
@@ -339,9 +369,9 @@
       <section class="tournament-section">
         <h2>Duels</h2>
         ${editingNote}
-        ${duelList(league.duels.filter((duel) => duel.season === season.number), open, editing)}
+        ${duelList(league.duels.filter((duel) => duel.season === season.number), open && canModerate, editing)}
       </section>
-      <section class="tournament-section">
+      <section class="tournament-section"${canWrite ? '' : ' hidden'}>
         <h2>Manage</h2>
         <div class="tournament-form">
           ${seasonForm}
@@ -353,7 +383,7 @@
               <p class="tournament-form-note" role="status"></p>
             </form>
           </details>
-          <details>
+          <details${canModerate ? '' : ' hidden'}>
             <summary>Edit details</summary>
             <form class="tournament-form" id="league-edit-form">
               <label>Name <input name="name" maxlength="48" required value="${esc(league.name)}"></label>
@@ -396,6 +426,9 @@
         } catch (error) {
           note(form, error.message, true);
           busy(form, false);
+          // Signed out, or not a moderator after all: redraw with what the
+          // service says this visitor may do.
+          if ((error.status === 401 && !password) || error.status === 403) request('GET', src).then(draw, () => {});
         }
       });
     };
@@ -514,6 +547,7 @@
             if (error.status === 401 && password) return relock(league, error.message);
             button.disabled = false;
             window.alert(error.message);
+            if (error.status === 401 || error.status === 403) request('GET', src).then(draw, () => {});
           }
         });
       });
@@ -549,7 +583,7 @@
         try {
           draw(await request('PATCH', `${src}/duels/${encodeURIComponent(duel.id)}`, body));
         } catch (error) {
-          if (error.status === 401) return relock(league, error.message);
+          if (error.status === 401 && password) return relock(league, error.message);
           note(form, error.message, true);
           busy(form, false);
         }

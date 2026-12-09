@@ -51,8 +51,9 @@
     "mocha": "=12.0.3"
   },
   "overrides": {
+    "tar": "=8.1.5",
     "glob@>=9.0.0 <14.0.2": "=14.0.6",
-    "minimatch@>=9.0.0 <11.0.1": "=11.0.9",
+    "minimatch@>=9.0.0 <11.0.1": "=11.0.11",
     "serialize-javascript": "^7.1.4"
   },
   "engines": {

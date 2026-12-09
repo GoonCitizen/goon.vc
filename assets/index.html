@@ -1097,7 +1097,7 @@
       .red-army-servers-title { color: #fff; font-size: 1.05rem; margin: 1.5rem 0 0.75rem; }
       .red-army-grid { margin-top: 0.75rem; }
 
-      .resources-page, .gooncitizen-page { display: none; margin: 0 auto; max-width: 38em; padding: 0 1em 3em; text-align: left; }
+      .resources-page, .gooncitizen-page, .passport-page { display: none; margin: 0 auto; max-width: 38em; padding: 0 1em 3em; text-align: left; }
       .resources-page > h1, .resources-page > .operations-intro { text-align: center; }
       .gooncitizen-hero { text-align: center; }
       .gooncitizen-hero h1 { font-size: 2.2rem; margin: 0.25rem 0 0.35rem; }
@@ -1115,6 +1115,23 @@
       .gooncitizen-section .gooncitizen-note { margin: 0.75rem 0 0; text-align: left; }
       .gooncitizen-actions .goon-button[aria-disabled="true"] { cursor: not-allowed; opacity: 0.45; }
       .gooncitizen-actions .goon-button[hidden] { display: none; }
+      .resources-hero {
+        align-items: center; background: linear-gradient(135deg, rgba(143, 29, 29, 0.55), rgba(0, 0, 0, 0.35) 65%);
+        border: 1px solid #b32626; border-radius: 12px; display: flex; gap: 1.25rem; margin: 0 0 1.75rem; padding: 1.35rem 1.4rem;
+      }
+      .resources-hero-art { border-radius: 14px; flex: 0 0 auto; height: 5.5rem; width: 5.5rem; }
+      .resources-hero-body { min-width: 0; }
+      .resources-hero-eyebrow { color: #ff8a8a; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.14em; margin: 0 0 0.3rem; text-transform: uppercase; }
+      .resources-hero h2 { font-size: 1.6rem; line-height: 1.1; margin: 0 0 0.4rem; }
+      .resources-hero h2 a { text-decoration: none; }
+      .resources-hero-tagline { color: #fff; font-size: 1.05rem; margin: 0 0 0.5rem; }
+      .resources-hero-summary { color: #ccc; font-size: 0.92rem; line-height: 1.45; margin: 0 0 0.9rem; }
+      .resources-hero .operation-links .goon-button { font-size: 0.85em; padding: 0.45em 0.9em; }
+      @media (max-width: 34em) { .resources-hero { align-items: flex-start; flex-direction: column; } .resources-hero-art { height: 4rem; width: 4rem; } }
+      .passport-hero-art { border-radius: 18px; display: block; height: 6rem; margin: 0.5rem auto 0; width: 6rem; }
+      .passport-steps { color: #ccc; line-height: 1.55; margin: 0; padding-left: 1.4rem; }
+      .passport-steps li { margin-bottom: 0.35rem; }
+      .passport-steps code, .passport-page .gooncitizen-note code { color: #fff; }
       #idlerpg-card { border-color: #4C1D95; border-style: dashed; }
       #idlerpg-card .operation-name a { color: #c4b5fd; }
 
@@ -1132,6 +1149,26 @@
       .drills-page > h1, .drills-page > .operations-intro { text-align: center; }
       .drill-page { display: none; margin: 0 auto; max-width: 1180px; padding: 0 0 3em; }
       .drill-page .drill-element { background: none; }
+
+      .qual-page { display: none; margin: 0 auto; max-width: 40em; padding: 0 1em 3em; text-align: left; }
+      .qual-page > h1, .qual-page > .operations-intro { text-align: center; }
+      .qual-progress { position: sticky; top: 0; height: 4px; background: rgba(255,255,255,0.1); z-index: 2; margin: 0 -1em 1.5em; }
+      .qual-progress > span { display: block; height: 100%; width: 0; background: currentColor; transition: width 0.2s; }
+      .qual-lesson { margin: 0 0 3em; opacity: 0.25; transform: translateY(1em); transition: opacity 0.5s, transform 0.5s; }
+      .qual-lesson.seen { opacity: 1; transform: none; }
+      .qual-lesson .qual-track { font-size: 0.75em; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.7; }
+      .qual-lesson .qual-source { font-size: 0.8em; opacity: 0.6; font-style: italic; }
+      .qual-options { display: grid; gap: 1em; grid-template-columns: repeat(auto-fit, minmax(10em, 1fr)); margin: 2em 0; }
+      .qual-options .operation-card { text-align: center; }
+      .qual-question { margin: 0 0 1.5em; }
+      .qual-question label { display: block; padding: 0.35em 0.5em; cursor: pointer; border-radius: 4px; }
+      .qual-question label:hover { background: rgba(255,255,255,0.06); }
+      .qual-question.right label.answer { background: rgba(60,200,90,0.25); }
+      .qual-question.wrong label.picked { background: rgba(220,60,60,0.3); }
+      .qual-question.wrong label.answer { background: rgba(60,200,90,0.25); }
+      .qual-why { display: none; font-size: 0.85em; opacity: 0.8; margin: 0.3em 0.5em; }
+      .qual-graded .qual-why { display: block; }
+      .qual-result { font-size: 1.2em; text-align: center; margin: 1em 0; }
 
       .tournaments-page { display: none; margin: 0 auto; max-width: 42em; padding: 0 1em 3em; text-align: left; }
       .tournaments-page > h1, .tournaments-page > .operations-intro { text-align: center; }
@@ -1314,6 +1351,36 @@
       .ships-table tbody tr:hover { background: rgba(255, 255, 255, 0.06); }
       .ships-table tr[hidden] { display: none; }
       @media (max-width: 40em) { .ships-table .ships-col-type { display: none; } }
+
+      .videos-page, .video-page { display: none; margin: 0 auto; max-width: 1180px; padding: 0 1em 3em; text-align: left; }
+      .videos-page > h1, .videos-page > .operations-intro { text-align: center; }
+      .videos-page [hidden], .video-page [hidden] { display: none !important; }
+      .videos-grid { display: grid; gap: 1.1em; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); margin: 1.5em 0; }
+      .video-card { background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 8px; color: inherit; display: block; overflow: hidden; text-decoration: none; }
+      .video-card:hover { border-color: rgba(255, 255, 255, 0.5); }
+      .video-card .poster { aspect-ratio: 16 / 9; background: #050505 center / cover no-repeat; position: relative; }
+      .video-card .poster video { height: 100%; object-fit: cover; width: 100%; }
+      .video-badge { background: rgba(0, 0, 0, 0.75); border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 3px; font-size: 0.75em; font-weight: 700; left: 0.6em; letter-spacing: 0.06em; padding: 0.15em 0.5em; position: absolute; text-transform: uppercase; top: 0.6em; }
+      .video-badge.rendered { background: #b0001e; border-color: #b0001e; }
+      .video-length { background: rgba(0, 0, 0, 0.75); border-radius: 3px; bottom: 0.6em; font-size: 0.8em; padding: 0.1em 0.4em; position: absolute; right: 0.6em; }
+      .video-card .body { padding: 0.7em 0.85em 0.9em; }
+      .video-card strong { display: block; }
+      .video-muted, .video-card small { color: #999; }
+      .video-section { border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 8px; line-height: 1.45; margin: 1.25em 0; padding: 1em; }
+      .video-section h2 { font-size: 1.1em; margin: 0 0 0.6em; }
+      .video-form { align-items: center; display: flex; flex-wrap: wrap; gap: 0.6em; }
+      .video-form input[type=text] { background: #111; border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 4px; color: #fff; flex: 1 1 14em; font: inherit; padding: 0.45em 0.6em; }
+      .video-form .goon-button, .video-actions .goon-button { margin: 0; }
+      .video-actions { display: flex; flex-wrap: wrap; gap: 0.6em; margin: 1em 0; }
+      .video-stage { aspect-ratio: 16 / 9; background: #000; border-radius: 8px; overflow: hidden; position: relative; }
+      .video-stage video, .video-stage img { height: 100%; left: 0; object-fit: contain; position: absolute; top: 0; width: 100%; }
+      .video-draft-bar { align-items: center; display: flex; gap: 0.8em; margin-top: 0.5em; }
+      .video-draft-bar progress { flex: 1; }
+      .video-exports { display: grid; gap: 0.5em; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); list-style: none; margin: 0; padding: 0; }
+      .video-exports a { border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 6px; color: inherit; display: block; padding: 0.5em 0.7em; text-decoration: none; }
+      .video-exports a:hover { border-color: #fff; }
+      .video-status { min-height: 1.2em; }
+      .video-warnings { color: #e7b34a; }
 
       .discord-page { display: none; margin: 3em auto; max-width: 42em; padding: 0 1em 3em; text-align: left; }
       .discord-page h1, .discord-page .discord-lead { text-align: center; }
@@ -2270,6 +2337,16 @@
     <main id="resources-page" class="resources-page">
       <h1>RESOURCES</h1>
       <p class="operations-intro">Tools and guides for flying with the Squad.</p>
+      <section class="resources-hero" aria-label="Highlight">
+        <img class="resources-hero-art" src="/resources/passport.png" alt="" width="88" height="88">
+        <div class="resources-hero-body">
+          <p class="resources-hero-eyebrow">New · Pre-release</p>
+          <h2><a href="/resources/passport">Fabric Passport</a></h2>
+          <p class="resources-hero-tagline">Sign in with your own key.</p>
+          <p class="resources-hero-summary">A browser extension that holds your Fabric identity and signs you in to goon.vc and other Fabric sites. No password, and no account with anyone else. Download it as a ZIP or a signed CRX.</p>
+          <div class="operation-links"><a class="goon-button" href="/resources/passport">Get Passport</a><a class="goon-button" href="/sessions">Sign in</a></div>
+        </div>
+      </section>
       <div class="operations-grid">
         <article class="operation-card">
           <h2 class="operation-name"><a href="/resources/gooncitizen">GoonCitizen</a></h2>
@@ -2277,6 +2354,13 @@
           <p class="operation-summary">A desktop app that tracks your in-game statistics and lets you coordinate with your friends through groups: shared chat, missions, and fleets.</p>
           
           <div class="operation-links"><a class="goon-button" href="/resources/gooncitizen">Open</a><a class="goon-button" href="https://github.com/GoonCitizen/star-citizen-live" target="_blank" rel="noopener">Source on GitHub</a></div>
+        </article>
+<article class="operation-card">
+          <h2 class="operation-name"><a href="/resources/passport">Fabric Passport</a></h2>
+          <p class="operation-tagline">Sign in with your own key.</p>
+          <p class="operation-summary">A browser extension that holds your Fabric identity and signs you in to goon.vc and other Fabric sites. No password, and no account with anyone else.</p>
+          
+          <div class="operation-links"><a class="goon-button" href="/resources/passport">Get Passport</a></div>
         </article>
 <article class="operation-card">
           <h2 class="operation-name"><a href="/resources/developers">Developers</a></h2>
@@ -2314,6 +2398,20 @@
           <div class="operation-links"><a class="goon-button" href="/resources/navigator">Open the navigator</a></div>
         </article>
 <article class="operation-card">
+          <h2 class="operation-name"><a href="/resources/headhunters-rep-ledger">Headhunters Rep Ledger</a></h2>
+          <p class="operation-tagline">Every Headhunters contract by rank, rep, and timer, and the fastest way to Sr. Contractor from where you are.</p>
+          <p class="operation-summary">Built by Kersa. Star Citizen Wiki data for 4.10.1; the Small Supply runs are unverified.</p>
+          
+          <div class="operation-links"><a class="goon-button" href="/resources/headhunters-rep-ledger">Open the ledger</a></div>
+        </article>
+<article class="operation-card">
+          <h2 class="operation-name"><a href="/resources/permafleet-org-chart">PERMAFLEET Org Chart</a></h2>
+          <p class="operation-tagline">Build out your squads on the chain of command, from Greenback to the elite units.</p>
+          <p class="operation-summary">Built by Kersa for PERMAFLEET officers. The roster stays in your browser; export it as JSON to back it up or share it.</p>
+          
+          <div class="operation-links"><a class="goon-button" href="/resources/permafleet-org-chart">Open the chart</a></div>
+        </article>
+<article class="operation-card">
           <h2 class="operation-name"><a href="/tournaments">Tournaments</a></h2>
           <p class="operation-tagline">Single and double elimination brackets, best of n, with every result on record.</p>
           <p class="operation-summary">Squad tournaments, on record. Create one, score each game, and the winners are kept for posterity.</p>
@@ -2333,6 +2431,13 @@
           <p class="operation-summary">Every clip and screenshot from our Discord, grouped by when it was recorded so every angle of a fight sits side by side. Cut them into a film; the render credits each pilot and links back to the Discord post.</p>
           
           <div class="operation-links"><a class="goon-button" href="/clips">Clips</a></div>
+        </article>
+<article class="operation-card">
+          <h2 class="operation-name"><a href="/videos">Videos</a></h2>
+          <p class="operation-tagline">Every film cut from our clips, draft or rendered.</p>
+          <p class="operation-summary">Every film cut from our Discord clips. A project is a draft until it is rendered; drafts play here at preview quality. Take any of them into DaVinci Resolve, Premiere Pro, or Final Cut Pro, and bring your cut back.</p>
+          
+          <div class="operation-links"><a class="goon-button" href="/videos">Videos</a></div>
         </article>
 <article class="operation-card">
           <h2 class="operation-name"><a href="/services/market">Market</a></h2>
@@ -2382,7 +2487,7 @@
         <h1>GoonCitizen</h1>
         <p class="gooncitizen-tagline">The companion app for Star Citizen.</p>
         <p class="gooncitizen-intro">A desktop app that tracks your in-game statistics and lets you coordinate with your friends through groups: shared chat, missions, and fleets.</p>
-        <div class="gooncitizen-actions"><a class="goon-button" href="/downloads/gooncitizen/GoonCitizen-Setup-0.1.0-dev.exe" data-download download>Windows</a><a class="goon-button" href="/downloads/gooncitizen/GoonCitizen-0.1.0-dev-arm64.dmg" data-download download>macOS (Apple silicon)</a><a class="goon-button" href="/downloads/gooncitizen/gooncitizen_0.1.0-dev_amd64.deb" data-download download>Linux (.deb)</a><a class="goon-button" href="/downloads/gooncitizen/GoonCitizen-0.1.0-dev-debug.apk" data-download download>Android (test build)</a><a class="goon-button gooncitizen-fallback" href="https://discord.com/servers/g00n-squad-1190527980120850493" target="_blank" rel="noopener" hidden>Get a build on Discord</a></div>
+        <div class="gooncitizen-actions"><a class="goon-button" href="/downloads/gooncitizen/GoonCitizen-Setup-0.1.0-dev.exe" data-download download>Windows</a><a class="goon-button" href="/downloads/gooncitizen/GoonCitizen-0.1.0-dev-arm64.dmg" data-download download>macOS (Apple silicon)</a><a class="goon-button" href="/downloads/gooncitizen/gooncitizen_0.1.0-dev_amd64.deb" data-download download>Linux (.deb)</a><a class="goon-button" href="/downloads/gooncitizen/GoonCitizen-0.1.0-dev-debug.apk" data-download download>Android (test build)</a><a class="goon-button download-fallback" href="https://discord.com/servers/g00n-squad-1190527980120850493" target="_blank" rel="noopener" hidden>Get a build on Discord</a></div>
         <p class="gooncitizen-note">Pre-release 0.1.0-dev. Future builds will be published to the Fabric network. Free and open source (MIT).</p>
       </section>
       <section class="gooncitizen-features" aria-label="Features">
@@ -2405,6 +2510,46 @@
         <h2>Downloads</h2>
         <ul class="gooncitizen-downloads"><li><strong>Windows</strong> · 122 MB · built 2026-09-22<br><code class="gooncitizen-sha">sha256 e7ba929ab6be5d16484a23f4a7d0245bef1b0d6d6280a5f8132501b54a1581a3</code></li><li><strong>macOS (Apple silicon)</strong> · 132 MB · built 2026-09-22<br><code class="gooncitizen-sha">sha256 21f18167955d9f3ff54299a042a707a32cdbdc9310560df0bdf397940d0d850a</code></li><li><strong>Linux (.deb)</strong> · 120 MB · built 2026-09-22<br><code class="gooncitizen-sha">sha256 8d88b8147fc25ec5321f25cc8307d5000c2b3483b2be3b7646720c7164b62c51</code></li><li><strong>Android (test build)</strong> · 247 MB · built 2026-08-20<br><code class="gooncitizen-sha">sha256 f01d6ba663eb7a3d530d49a28e9cae093c72bd80bb29558e2516c7ecef37c5af</code></li></ul>
         <p class="gooncitizen-note">Source: <a href="https://github.com/GoonCitizen/star-citizen-live" target="_blank" rel="noopener">GitHub</a>. Pre-release builds are not code-signed. Windows: choose More info → Run anyway if SmartScreen warns. macOS: if the app is blocked, open System Settings → Privacy &amp; Security and choose Open Anyway. Android: allow installs from unknown sources to sideload.</p>
+      </section>
+      <footer>
+        <div style="padding-top: 2em;"><a class="footer-login-button" href="/sessions">&gt; LOGIN &lt;</a></div>
+        <div class="site-alliance"><small>Member of THE <a href="/operations/PERMAFLEET">PERMAFLEET PROTECTORATE</a></small></div>
+        <div><small>&copy; big lol</small></div>
+      </footer>
+    </main>
+    <main id="passport-page" class="passport-page">
+      <p class="page-back"><a href="/resources">&larr; Resources</a></p>
+      <section class="gooncitizen-hero">
+        <img class="passport-hero-art" src="/resources/passport.png" alt="" width="96" height="96">
+        <h1>Fabric Passport</h1>
+        <p class="gooncitizen-tagline">Sign in with your own key.</p>
+        <p class="gooncitizen-intro">A browser extension that holds your Fabric identity and signs you in to goon.vc and other Fabric sites. No password, and no account with anyone else.</p>
+        <div class="gooncitizen-actions"><a class="goon-button" href="/downloads/passport/fabric-passport-v0.1.0.zip" data-download download>Download ZIP</a><a class="goon-button" href="/downloads/passport/fabric-passport-v0.1.0.crx" data-download download>Download CRX</a><a class="goon-button download-fallback" href="https://discord.com/servers/g00n-squad-1190527980120850493" target="_blank" rel="noopener" hidden>Get a build on Discord</a><a class="goon-button" href="/sessions">Sign in with Passport</a></div>
+        <p class="gooncitizen-note">Pre-release 0.1.0, not in the Chrome Web Store yet. For Chrome, Brave, Edge, and other Chromium browsers.</p>
+      </section>
+      <section class="gooncitizen-section">
+        <h2>Install it</h2>
+        <ol class="passport-steps">
+          <li>Download the ZIP (6.7 MB) and unzip it somewhere it can stay. Chrome loads the extension from that folder.</li>
+          <li>Open <code>chrome://extensions</code> (<code>brave://extensions</code>, <code>edge://extensions</code>) and turn on <strong>Developer mode</strong>.</li>
+          <li>Choose <strong>Load unpacked</strong> and pick the unzipped folder.</li>
+          <li>Pin Passport from the puzzle-piece menu, create or restore an identity, and you're ready.</li>
+          <li>Back on goon.vc, <a href="/sessions">sign in</a> and choose Passport. Already signed in with Discord? Use Link on the same page to add Passport to your account.</li>
+        </ol>
+        <h2>The CRX</h2>
+        <ul>
+          <li>The CRX (6.7 MB) is the same build, signed as extension <code>mpmnhofkfijhfjpjkdkmbndmpnkpaoem</code>.</li>
+          <li>Chrome and Edge on Windows and macOS only install CRX files from their stores, so use the ZIP there.</li>
+          <li>The CRX is for Chromium on Linux (drag it onto the extensions page with Developer mode on) and for installs managed by policy.</li>
+        </ul>
+        <h2>Good to know</h2>
+        <ul>
+          <li>Your keys stay where they are: in Passport, or in the Hub or GoonCitizen app Passport asks to sign. goon.vc only ever sees a signature for this site and your public key.</li>
+          <li>Unpacked extensions don't update on their own. Come back here for new builds, or ask in the Discord.</li>
+          <li>Building on Fabric? The <a href="/resources/developers">developer briefing</a> covers how Passport fits with Hub and GoonCitizen.</li>
+        </ul>
+        <h2>Downloads</h2>
+        <ul class="gooncitizen-downloads"><li><strong>fabric-passport-v0.1.0.zip</strong> · 6.7 MB · built 2026-11-28<br><code class="gooncitizen-sha">sha256 92043dd3642b795e2fc9e906af1eec08a926a7191b714b567afa47a1fc77897a</code></li><li><strong>fabric-passport-v0.1.0.crx</strong> · 6.7 MB · built 2026-12-07<br><code class="gooncitizen-sha">sha256 ddf7db9880dc575a52f4636e564f99cda734667dc22196e6605be8f637390db1</code></li></ul>
       </section>
       <footer>
         <div style="padding-top: 2em;"><a class="footer-login-button" href="/sessions">&gt; LOGIN &lt;</a></div>
@@ -3095,6 +3240,398 @@ html[data-look=bright]{color-scheme:light}
         <div><small>&copy; big lol</small></div>
       </footer>
     </main>
+<main class="tool-page" id="tool-headhunters-rep-ledger" data-path="/resources/headhunters-rep-ledger" data-title="Headhunters Rep Ledger — GOON SQUAD" data-script="/tool-scripts/headhunters-rep-ledger.js">
+      <div class="tool-sheet">
+        <style>@scope (.tool-sheet) { .hh{--bg:#121417; --surface:#1a1d22; --surface-2:#22262d; --line:#2e333b; --line-strong:#3d434d;
+    --text:#e8e4dc; --muted:#9aa0a8; --faint:#6b717a;
+    --accent:#f0a030; --accent-ink:#1a1206; --accent-soft:rgba(240,160,48,.14);
+    --verified:#3fb3a3; --unverified:#e07a4a;
+    --d-trivial:#8a97a6; --d-easy:#67c072; --d-medium:#e6b93f; --d-hard:#ea7a3c; --d-group:#d24d47;
+    --lock:#5a606a;
+    color-scheme:dark;}
+.hh *{box-sizing:border-box}
+.hh{background:transparent;color:var(--text);font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:14px;line-height:1.45;padding-block:0 40px}
+.hh h1,.hh h2,.hh h3{font-family:"Rajdhani","IBM Plex Sans",sans-serif;text-wrap:balance;margin:0;letter-spacing:.01em}
+.hh .mono{font-family:"IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.hh .wrap{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.hh header{border-bottom:1px solid var(--line);padding:0 0 10px}
+.hh header .in{max-width:1280px;margin:0 auto;display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 22px}
+.hh header h1{font-size:26px;font-weight:700;line-height:1}
+.hh header .sub{color:var(--muted);font-size:12px}
+.hh .eyebrow{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+.hh .track{display:grid;grid-template-columns:minmax(220px,1fr) minmax(260px,2fr);gap:16px;align-items:stretch}
+@media (max-width:760px){.hh .track{grid-template-columns:1fr}
+}
+.hh .panel{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px 16px}
+.hh .panel h2{font-size:18px;font-weight:600;margin-bottom:8px}
+.hh .repin{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hh .repin label{color:var(--muted);font-size:12px}
+.hh .repin input{width:120px;background:var(--surface-2);color:var(--text);border:1px solid var(--line-strong);border-radius:4px;padding:7px 9px;font:500 16px "IBM Plex Mono",monospace}
+.hh .repin input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.hh .rankline{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:13px}
+.hh .rankline b{font-family:"Rajdhani",sans-serif;font-size:20px;font-weight:700;color:var(--accent)}
+.hh .bar{position:relative;height:14px;background:var(--surface-2);border:1px solid var(--line);border-radius:3px;margin-top:12px;overflow:visible}
+.hh .bar .fill{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:2px}
+.hh .bar .tick{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--line-strong)}
+.hh .bar .tick.hit{background:var(--accent)}
+.hh .ticklabels{position:relative;height:30px;margin-top:4px}
+.hh .ticklabels span{position:absolute;transform:translateX(-50%);font-size:11px;color:var(--muted);white-space:nowrap;text-align:center;line-height:1.15}
+.hh .ticklabels span i{display:block;font-style:normal;font-family:"IBM Plex Mono",monospace;color:var(--faint)}
+.hh .ticklabels span.goal{color:var(--accent)}
+.hh .loops{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media (max-width:900px){.hh .loops{grid-template-columns:1fr}
+}
+.hh .loop{background:var(--surface-2);border:1px solid var(--line);border-radius:5px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.hh .loop h3{font-size:16px;font-weight:600;display:flex;flex-wrap:wrap;gap:2px 8px;justify-content:space-between;align-items:baseline}
+.hh .loop h3 small{font:500 11px "IBM Plex Mono",monospace;color:var(--muted);letter-spacing:.06em}
+.hh .loop .now{font-size:13px}
+.hh .loop .now b{color:var(--text)}
+.hh .loop .est{font-size:12px;color:var(--muted)}
+.hh .loop .est strong{color:var(--accent);font-family:"IBM Plex Mono",monospace;font-weight:500}
+.hh .loop .steps{margin:0;padding-left:16px;font-size:12px;color:var(--muted)}
+.hh .loop .steps li{margin:2px 0}
+.hh .filters{display:flex;flex-direction:column;gap:8px}
+.hh .frow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.hh .frow .lab{font-family:"IBM Plex Mono",monospace;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);min-width:78px}
+.hh .chip{border:1px solid var(--line-strong);background:var(--surface);color:var(--muted);border-radius:999px;padding:4px 11px;font:500 12px "IBM Plex Sans",sans-serif;cursor:pointer}
+.hh .chip:hover{border-color:var(--accent)}
+.hh .chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hh .chip.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.hh .chip.d.on{color:#fff}
+.hh .chip.d.on[data-v="Trivial"]{background:var(--d-trivial);border-color:var(--d-trivial)}
+.hh .chip.d.on[data-v="Easy"]{background:var(--d-easy);border-color:var(--d-easy)}
+.hh .chip.d.on[data-v="Medium"]{background:var(--d-medium);border-color:var(--d-medium);color:#1a1206}
+.hh .chip.d.on[data-v="Hard"]{background:var(--d-hard);border-color:var(--d-hard)}
+.hh .chip.d.on[data-v="Group"]{background:var(--d-group);border-color:var(--d-group)}
+.hh .search{background:var(--surface);color:var(--text);border:1px solid var(--line-strong);border-radius:4px;padding:6px 10px;font:14px "IBM Plex Sans",sans-serif;min-width:200px;flex:1}
+.hh .search:focus{outline:2px solid var(--accent);outline-offset:1px}
+.hh .count{font-family:"IBM Plex Mono",monospace;font-size:12px;color:var(--muted);margin-left:auto}
+.hh .linkbtn{background:none;border:none;color:var(--accent);font:500 12px "IBM Plex Sans",sans-serif;cursor:pointer;padding:4px 6px;text-decoration:underline}
+.hh .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.hh table{border-collapse:collapse;width:100%;min-width:1180px;font-size:13px}
+.hh thead th{position:sticky;top:0;background:var(--surface-2);color:var(--muted);font:500 11px "IBM Plex Mono",monospace;letter-spacing:.08em;text-transform:uppercase;text-align:left;padding:9px 10px;border-bottom:1px solid var(--line-strong);white-space:nowrap;cursor:pointer;user-select:none;z-index:1}
+.hh thead th.num{text-align:right}
+.hh thead th .arr{color:var(--accent);margin-left:4px}
+.hh tbody td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.hh tbody td.num{text-align:right;font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hh tbody td.name{font-weight:500;min-width:220px}
+.hh tbody td.name small{display:block;font-weight:400;color:var(--muted);font-size:11.5px;margin-top:1px}
+.hh tbody tr.group td{background:var(--surface-2);font-family:"Rajdhani",sans-serif;font-size:16px;font-weight:700;padding:9px 10px;border-top:1px solid var(--line-strong);border-bottom:1px solid var(--line-strong)}
+.hh tbody tr.group td span{font:500 11.5px "IBM Plex Mono",monospace;color:var(--muted);margin-left:12px;letter-spacing:.04em;font-weight:500}
+.hh tbody tr.group td span.unl{color:var(--accent)}
+.hh tbody tr.locked td{color:var(--faint)}
+.hh tbody tr.locked td.name{color:var(--faint)}
+.hh tbody tr.locked td.name::before{content:"🔒 ";font-size:11px}
+.hh tbody tr.best td.name{border-left:3px solid var(--accent)}
+.hh .pill{display:inline-block;border-radius:3px;padding:1px 7px;font:500 11px "IBM Plex Mono",monospace;letter-spacing:.04em;white-space:nowrap;color:#fff}
+.hh .pill.Trivial{background:var(--d-trivial)}
+.hh .pill.Easy{background:var(--d-easy)}
+.hh .pill.Medium{background:var(--d-medium);color:#1a1206}
+.hh .pill.Hard{background:var(--d-hard)}
+.hh .pill.Group{background:var(--d-group)}
+.hh .tab{font:500 11px "IBM Plex Mono",monospace;letter-spacing:.04em;white-space:nowrap}
+.hh .tab.V{color:var(--verified)}
+.hh .tab.U{color:var(--unverified)}
+.hh tr.locked .tab,.hh tr.locked .pill{opacity:.55}
+.hh .reg{font-family:"IBM Plex Mono",monospace;letter-spacing:.12em;white-space:nowrap}
+.hh .fight{color:var(--muted);min-width:200px}
+.hh tr:not(.locked) .fight{color:var(--text)}
+.hh .ship{min-width:150px;color:var(--muted)}
+.hh details{border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.hh details summary{cursor:pointer;padding:11px 16px;font-family:"Rajdhani",sans-serif;font-size:17px;font-weight:600;list-style:none;display:flex;justify-content:space-between}
+.hh details summary::after{content:"+";color:var(--accent);font-size:20px}
+.hh details[open] summary::after{content:"–"}
+.hh details .body{padding:0 16px 14px;color:var(--muted);font-size:13px}
+.hh details .body p{margin:6px 0;max-width:72ch}
+.hh .keytable{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:6px}
+.hh .keytable th,.hh .keytable td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.hh .keytable th{color:var(--muted);font:500 11px "IBM Plex Mono",monospace;letter-spacing:.08em;text-transform:uppercase}
+.hh .keytable td:first-child{font-family:"Rajdhani",sans-serif;font-size:17px;font-weight:700;color:var(--accent)}
+.hh .legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:12px;color:var(--muted)}
+.hh .legend .pill{margin-right:4px}
+.hh footer{color:var(--faint);font-size:12px;max-width:80ch}
+.hh footer a{color:var(--muted)}
+@media (prefers-reduced-motion:no-preference){.hh .bar .fill{transition:width .35s ease}
+}
+ }</style>
+        <div class="hh">
+<header>
+  <div class="in">
+    <div>
+      <p class="page-back"><a href="/resources">&larr; Resources</a></p>
+      <div class="eyebrow">Pyro · Headhunters · Alpha 4.10.1 mission data</div>
+      <h1>Headhunters Rep Ledger</h1>
+    </div>
+    <div class="sub">Solo-viable contracts by rank and difficulty. Goal marker: Sr. Contractor (5,800) for the gold contracts.</div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <section class="track">
+    <div class="panel">
+      <h2>Where you are</h2>
+      <div class="repin">
+        <label for="hh-rep">Current Headhunters rep</label>
+        <input id="hh-rep" type="number" inputmode="numeric" min="0" max="99999" step="1" value="0">
+      </div>
+      <div class="rankline">
+        <div>Rank <b id="hh-rankName">Neutral</b></div>
+        <div>To next rank <span class="mono" id="hh-toNext">800</span></div>
+        <div>To Sr. Contractor <span class="mono" id="hh-toSr">5,800</span></div>
+      </div>
+      <div class="bar" id="hh-bar"><div class="fill" id="hh-fill"></div></div>
+      <div class="ticklabels" id="hh-ticks"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Fastest loop from here, by playstyle</h2>
+      <div class="loops" id="hh-loops"></div>
+    </div>
+  </section>
+
+  <section class="filters" id="hh-filters">
+    <div class="frow">
+      <span class="lab">Rank</span>
+      <button class="chip on" data-k="r" data-v="0">Neutral</button>
+      <button class="chip on" data-k="r" data-v="1">Jr. Contractor</button>
+      <button class="chip on" data-k="r" data-v="2">Contractor</button>
+      <button class="chip on" data-k="r" data-v="3">Sr. Contractor</button>
+      <button class="chip" data-k="r" data-v="4">Veteran</button>
+      <button class="chip" data-k="r" data-v="5">Head</button>
+      <button class="chip" data-k="r" data-v="6">Elite</button>
+    </div>
+    <div class="frow">
+      <span class="lab">Difficulty</span>
+      <button class="chip d on" data-k="d" data-v="Trivial">Trivial</button>
+      <button class="chip d on" data-k="d" data-v="Easy">Easy</button>
+      <button class="chip d on" data-k="d" data-v="Medium">Medium</button>
+      <button class="chip d on" data-k="d" data-v="Hard">Hard</button>
+      <button class="chip d" data-k="d" data-v="Group">Group</button>
+    </div>
+    <div class="frow">
+      <span class="lab">Type</span>
+      <button class="chip on" data-k="ty" data-v="Ship">Ship combat</button>
+      <button class="chip on" data-k="ty" data-v="Ship+Cargo">Ship + cargo pickup</button>
+      <button class="chip on" data-k="ty" data-v="Bomb">Bombing run</button>
+      <button class="chip on" data-k="ty" data-v="FPS">On foot</button>
+      <button class="chip on" data-k="ty" data-v="Sabotage">Sabotage</button>
+      <button class="chip on" data-k="ty" data-v="Haul">Hauling / mining</button>
+    </div>
+    <div class="frow">
+      <span class="lab">System</span>
+      <button class="chip on" data-k="sys" data-v="Pyro">Pyro</button>
+      <button class="chip on" data-k="sys" data-v="Stanton">Stanton</button>
+      <button class="chip on" data-k="sys" data-v="Nyx">Nyx</button>
+      <span class="lab" style="margin-left:10px">Tab</span>
+      <button class="chip on" data-k="tab" data-v="V">Verified</button>
+      <button class="chip on" data-k="tab" data-v="U">Unverified</button>
+      <span class="lab" style="margin-left:10px">Region</span>
+      <button class="chip on" data-k="reg" data-v="A">A</button>
+      <button class="chip on" data-k="reg" data-v="B">B</button>
+      <button class="chip on" data-k="reg" data-v="C">C</button>
+      <button class="chip on" data-k="reg" data-v="D">D</button>
+    </div>
+    <div class="frow">
+      <input class="search" id="hh-q" type="search" placeholder="Search mission, enemy, ship…" aria-label="Search">
+      <button class="linkbtn" id="hh-unlockedOnly" aria-pressed="false">Only what I can take now</button>
+      <button class="linkbtn" id="hh-reset">Reset filters</button>
+      <span class="count" id="hh-count"></span>
+    </div>
+  </section>
+
+  <div class="legend">
+    <span><span class="pill Trivial">Trivial</span> no enemies</span>
+    <span><span class="pill Easy">Easy</span> starter fighter / ≤5 light NPCs</span>
+    <span><span class="pill Medium">Medium</span> MRT target, mixed 4–8 ships, XT troopers</span>
+    <span><span class="pill Hard">Hard</span> HRT + escorts, heavy spawn lists, 8–10 ships</span>
+    <span><span class="pill Group">Group</span> capital targets, 10+ ships, escorts</span>
+    <span>· <span class="tab V">Verified</span> / <span class="tab U">Unverified</span> = Contract Manager tab · Timer = the contract's own clock, not real time · <b>Bold-edged rows</b> = best rep-per-timer-minute in that rank</span>
+  </div>
+
+  <div class="tablewrap">
+    <table id="hh-tbl">
+      <thead>
+        <tr>
+          <th data-s="n">Mission</th>
+          <th data-s="rep" class="num">Rep</th>
+          <th data-s="t" class="num">Timer</th>
+          <th data-s="rpm" class="num">Rep / min</th>
+          <th data-s="d">Difficulty</th>
+          <th data-s="ty">Type</th>
+          <th data-s="sys">System</th>
+          <th data-s="reg">Region</th>
+          <th data-s="tab">Tab</th>
+          <th>You fight</th>
+          <th>Ship</th>
+        </tr>
+      </thead>
+      <tbody id="hh-rows"></tbody>
+    </table>
+  </div>
+
+  <details>
+    <summary>Region key — where each board appears</summary>
+    <div class="body">
+      <table class="keytable">
+        <tr><th>Region</th><th>Hubs</th><th>Planets / Lagrange</th><th>Asteroid bases (RAB) &amp; clusters</th></tr>
+        <tr><td>A</td><td>Checkmate, Patch City</td><td>Pyro I, Monox, PYR1 L1–L5, PYR2 L1/L2/L4/L5, PYR3 L3–L5</td><td>IGNITION, NOVEMBER, ALPHA, KILO, TUNG, BRAVO, ROTH, FOXTROT · NBD-102</td></tr>
+        <tr><td>B</td><td>Rat's Nest, Orbituary, Starlight Service Station</td><td>Bloom, PYR3 L1/L2/L4, PYR5 L5</td><td>ULTRA, MAT, YORK, CHARLIE, WHISKEY, GULF, BRAVO · JWY-925, BGR-560, CAJ-445</td></tr>
+        <tr><td>C</td><td>Gaslight</td><td>Pyro IV, Pyro V + Ignis, Vatra, Adir, Fairo, Fuego, Vuur, PYR5 L1/L2</td><td>DELTA, OVER, LAMDA, QUAGMIRE, SIERRA, XENO, POINT, ECHO, ZETA, VICTORY, HELIO, ROTH, FOXTROT · WDH-387, RSC-340, FSN-704, KKE-717, YKA-011, GRP-839</td></tr>
+        <tr><td>D</td><td>Ruin Station</td><td>Terminus, PYR6 L1/L2</td><td>ULTRA, MAT, COOK, LYNX, ION · EMM-567, LHB-976, HJS-232, MNK-833, DLO-486</td></tr>
+      </table>
+      <p>Two-region boards: RAB-ROTH and RAB-FOXTROT carry A + C. RAB-BRAVO carries A + B. RAB-ULTRA and RAB-MAT carry B + D.</p>
+      <p>Stanton and Nyx Headhunters contracts have no region; they post at every planet, moon and Lagrange point in that system. "All" in the Region column means system-wide.</p>
+    </div>
+  </details>
+
+  <details>
+    <summary>Notes and caveats</summary>
+    <div class="body">
+      <p><b>Resupply intros.</b> Out of Resources / Detatrine / Salvage – Small Resupply pay 2,400 while you are Neutral and 400 afterwards. Quantities are not in the data and the contracts may not be on every board. If you can hold all three intros before turning any in, that is 7,200 rep and Sr. Contractor with no combat.</p>
+      <p><b>Timers</b> are the contract's own countdown, not travel time. Cluster your work around one hub (or a two-region asteroid base) instead of chasing the top number across the system.</p>
+      <p><b>Stanton rows</b> are Unverified jobs in monitored space; shooting under a live comm array can hand you a CrimeStat. Pyro and Nyx do not care.</p>
+      <p><b>"Kill" contracts</b> (Kill Order, Kill the king) have a bug history with missing markers. Abandoning does not cost rep; failing does.</p>
+      <p><b>Ship difficulty</b> comes from the mission's spawn tables: Ship Needs Backup can spawn F8A, Scorpius, Vanguard and Ares at once even though it is Contractor rank, so it is marked Hard. Wanted / Kill Order targets can be a Carrack, M2 Hercules, Perseus or Starfarer with 2–3 fighter escorts.</p>
+      <p><b>Rep numbers</b> are the 4.10.1 game-file values as published by the Star Citizen Wiki API. Live servers can apply multipliers.</p>
+    </div>
+  </details>
+
+  <footer>Source: Star Citizen Wiki API, Headhunters missions (4.10.1-LIVE), mission availability lists and spawn tables. Your rep entry is remembered on this device only. Built by Kersa for the Squad.</footer>
+</div>
+</div>
+
+      </div>
+      <footer>
+        <div style="padding-top: 2em;"><a class="footer-login-button" href="/sessions">&gt; LOGIN &lt;</a></div>
+        <div class="site-alliance"><small>Member of THE <a href="/operations/PERMAFLEET">PERMAFLEET PROTECTORATE</a></small></div>
+        <div><small>&copy; big lol</small></div>
+      </footer>
+    </main>
+<main class="tool-page" id="tool-permafleet-org-chart" data-path="/resources/permafleet-org-chart" data-title="PERMAFLEET Org Chart — GOON SQUAD" data-script="/tool-scripts/permafleet-org-chart.js">
+      <div class="tool-sheet">
+        <style>@scope (.tool-sheet) { .pfo {
+  --bg: #0a0e14;
+  --panel: #101823;
+  --panel2: #16212f;
+  --line: #2b3d52;
+  --cyan: #35c8e8;
+  --red: #e05252;
+  --green: #5ad08a;
+  --text: #d6e2ee;
+  --muted: #7a8ea3;
+  color: var(--text);
+  font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  background-image:
+    linear-gradient(rgba(53,200,232,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(53,200,232,0.03) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+.pfo *, .pfo *::before, .pfo *::after { box-sizing: border-box; }
+.pfo .pfo-head {
+  padding: 0 0 16px;
+  border-bottom: 1px solid var(--line);
+  display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+}
+.pfo .brand { display: flex; align-items: center; gap: 16px; }
+.pfo .brand-mark {
+  width: 48px; height: 48px; border: 2px solid var(--cyan);
+  display: flex; align-items: center; justify-content: center;
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  color: var(--cyan); font-weight: 800; font-size: 20px; letter-spacing: 1px;
+  background: rgba(53,200,232,0.08);
+}
+.pfo h1 { font-size: 26px; letter-spacing: 6px; font-weight: 800; color: #fff; text-transform: uppercase; margin: 0; }
+.pfo h1 span { color: var(--cyan); }
+.pfo .sub { color: var(--muted); font-size: 12px; letter-spacing: 3px; text-transform: uppercase; margin-top: 2px; }
+.pfo .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+.pfo .btn {
+  background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+  padding: 8px 14px; font-size: 12px; letter-spacing: 1px; text-transform: uppercase;
+  cursor: pointer; transition: all .15s; font-family: inherit;
+}
+.pfo .btn:hover { border-color: var(--cyan); color: var(--cyan); }
+.pfo .btn.danger:hover { border-color: var(--red); color: var(--red); }
+
+.pfo .chart { padding: 40px 0; overflow-x: auto; }
+.pfo .tree { display: flex; justify-content: center; min-width: max-content; margin: 0 auto; }
+
+.pfo ul.branch { display: flex; padding: 26px 0 0; margin: 0; position: relative; list-style: none; }
+.pfo ul.branch::before { content: ''; position: absolute; top: 0; left: 50%; border-left: 1px solid var(--line); height: 26px; }
+.pfo ul.branch.root::before { display: none; }
+.pfo li.node-wrap { display: flex; flex-direction: column; align-items: center; padding: 26px 10px 0; position: relative; }
+.pfo li.node-wrap::before, .pfo li.node-wrap::after { content: ''; position: absolute; top: 0; height: 26px; border-top: 1px solid var(--line); width: 50%; }
+.pfo li.node-wrap::before { left: 0; border-right: 1px solid var(--line); }
+.pfo li.node-wrap::after { right: 0; }
+.pfo li.node-wrap:only-child::before, .pfo li.node-wrap:only-child::after { display: none; }
+.pfo li.node-wrap:only-child { padding-top: 0; }
+.pfo li.node-wrap:first-child::before { border: none; }
+.pfo li.node-wrap:first-child::after { border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.pfo li.node-wrap:last-child::after { border: none; }
+.pfo li.node-wrap:last-child::before { border-right: 1px solid var(--line); }
+.pfo ul.branch.root { padding-top: 0; }
+.pfo ul.branch.root > li.node-wrap { padding-top: 0; }
+.pfo ul.branch.root > li.node-wrap::before, .pfo ul.branch.root > li.node-wrap::after { display: none; }
+
+.pfo .node { background: var(--panel); border: 1px solid var(--line); min-width: 190px; max-width: 240px; position: relative; box-shadow: 0 4px 16px rgba(0,0,0,0.4); }
+.pfo .node::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--accent, var(--cyan)); }
+.pfo .node-head { padding: 10px 12px 8px; border-bottom: 1px solid var(--line); }
+.pfo .node-title { font-weight: 700; font-size: 13px; letter-spacing: 2px; text-transform: uppercase; color: var(--accent, var(--cyan)); }
+.pfo .node-sub { font-size: 10px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; margin-top: 3px; }
+
+.pfo .members { padding: 6px 8px 8px; }
+.pfo .member { display: flex; align-items: center; gap: 6px; background: var(--panel2); border: 1px solid transparent; padding: 4px 8px; margin-bottom: 4px; font-size: 12px; }
+.pfo .member:hover { border-color: var(--line); }
+.pfo .member .dot { width: 6px; height: 6px; background: var(--accent, var(--cyan)); flex-shrink: 0; transform: rotate(45deg); }
+.pfo .member .name { flex: 1; outline: none; min-width: 40px; }
+.pfo .member .name:focus { color: var(--cyan); }
+.pfo .member .rm { color: var(--muted); cursor: pointer; font-size: 13px; line-height: 1; padding: 0 2px; visibility: hidden; background: none; border: none; }
+.pfo .member:hover .rm, .pfo .member .rm:focus { visibility: visible; }
+.pfo .member .rm:hover { color: var(--red); }
+.pfo .add-btn { width: 100%; background: none; border: 1px dashed var(--line); color: var(--muted); font-size: 11px; letter-spacing: 1px; text-transform: uppercase; padding: 5px; cursor: pointer; transition: all .15s; font-family: inherit; }
+.pfo .add-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+.pfo .empty-hint { font-size: 10px; color: var(--muted); text-align: center; padding: 4px 0 6px; font-style: italic; }
+
+.pfo .pfo-foot { border-top: 1px solid var(--line); padding: 10px 0; font-size: 11px; color: var(--muted); letter-spacing: 1px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.pfo .status-saved { color: var(--green); white-space: nowrap; }
+ }</style>
+        <div class="pfo">
+  <header class="pfo-head">
+    <div>
+      <p class="page-back"><a href="/resources">&larr; Resources</a></p>
+      <div class="brand">
+        <div class="brand-mark">PF</div>
+        <div>
+          <h1>PERMA<span>FLEET</span></h1>
+          <div class="sub">Chain of command // org chart</div>
+        </div>
+      </div>
+    </div>
+    <div class="toolbar">
+      <button class="btn" type="button" data-pfo="export">Export roster</button>
+      <button class="btn" type="button" data-pfo="import">Import roster</button>
+      <button class="btn danger" type="button" data-pfo="clear">Clear all names</button>
+      <input type="file" id="pfo-file" accept=".json,application/json" hidden>
+    </div>
+  </header>
+
+  <div class="chart">
+    <div class="tree" id="pfo-tree"></div>
+  </div>
+
+  <div class="pfo-foot">
+    <span>Add a member to any unit, click a name to edit it, × to remove. The roster stays in this browser; export it to back it up or share it. Built by Kersa for PERMAFLEET officers.</span>
+    <span id="pfo-status" class="status-saved" aria-live="polite">● Saved</span>
+  </div>
+</div>
+
+      </div>
+      <footer>
+        <div style="padding-top: 2em;"><a class="footer-login-button" href="/sessions">&gt; LOGIN &lt;</a></div>
+        <div class="site-alliance"><small>Member of THE <a href="/operations/PERMAFLEET">PERMAFLEET PROTECTORATE</a></small></div>
+        <div><small>&copy; big lol</small></div>
+      </footer>
+    </main>
     <main id="drills-page" class="drills-page">
       <h1>DRILLS</h1>
       <p class="operations-intro">Interactive flight-training drills. Run them on a second screen while you fly.</p>
@@ -3112,6 +3649,272 @@ html[data-look=bright]{color-scheme:light}
         <div><small>&copy; big lol</small></div>
       </footer>
     </main>
+<main class="qual-page" data-path="/lessons" data-title="LESSONS — GOON SQUAD">
+      <div class="qual-progress"><span></span></div>
+      <h1>LESSONS</h1>
+      <p class="operations-intro">How PERMAFLEET flies, fights, and leads, in the words of our officers. Scroll through, then take a test.</p>
+      <section class="qual-lesson" id="lesson-never-alone">
+        
+        <h2>G00Ns are never alone</h2>
+        <p>Everything else in these lessons starts here. Wait for at least one teammate before you dive into a fight, a bunker, or a merge.</p>
+<p>PERMAFLEET runs a 24/7 Quick Reaction Force. When we see a medical beacon, we take it. Calls go out in the PERMAFLEET group chat in game and on Discord, and the fleet forms up from whoever is on.</p>
+        
+        <p class="qual-source">— remaeus, #turtle-brigade and #permafleet</p>
+      </section>
+<section class="qual-lesson" id="lesson-comms">
+        
+        <h2>Callsigns over pronouns</h2>
+        <p>On comms it is never &quot;I&quot;, &quot;me&quot;, or &quot;you&quot;. It is RECIPIENT, CALLSIGN, ACTION: &quot;Spec, this is Chairman, moving to your position.&quot;</p>
+<p>When combat comms are hot, share only the most relevant information, and with brevity. Short declarative transmissions. A team learns its own language over time, but the point is always brevity.</p>
+<p>If you aren't on voice, you are a second-class citizen. No mic is fine, but you must be able to listen.</p>
+        <ul><li>Calling contact: what you have, direction, distance or a terrain marker, then the rest. &quot;Shots south, 170, upper left window, P6 sniper, heavy armor.&quot;</li><li>10-4 affirmative, 10-9 say again, 10-3 stop transmitting, 10-0 use caution.</li><li>Operators talk to their squad. Team leads talk squad to squad. Everyone can hear the net.</li></ul>
+        <p class="qual-source">— remaeus and spec0ps, #turtle-brigade; PERMAFLEET radio codes</p>
+      </section>
+<section class="qual-lesson" id="lesson-bus">
+        
+        <h2>On the bus or off the bus</h2>
+        <p>When group operations are running, you're on the bus (helping the team) or off it (doing your own thing). There is no in-between: participate.</p>
+<p>Keep things moving. Boredom is our number one enemy: share missions during downtime, complete missions if you're alone, and call targets of opportunity to the PERMAFLEET group.</p>
+<p>Don't showboat; pride is beneath us. Everyone is welcome: no drama, no beefs, no grudges. Always post &quot;gf&quot; after a good fight.</p>
+<p>Nose on, dead: don't park yourself in front of someone. Their instant reaction is usually forward thrust.</p>
+        <ul><li>Prioritize presence over optimization. Get to the AO by any means: don't detour, don't refit, don't wait around for a ship.</li><li>Set your spawn in or around the AO ahead of time. If you didn't, you failed your duty.</li><li>Formal comms in combat and in large groups: keep it short, and say &quot;over&quot; when you're done.</li></ul>
+        <p class="qual-source">— PERMAFLEET SOP: policy and training manual</p>
+      </section>
+<section class="qual-lesson" id="lesson-orientation">
+        <div class="qual-track">infantry</div>
+        <h2>Orientation: clock face and sides</h2>
+        <p>Establish 12 o'clock first: the primary objective or main entry. 6 is behind, 3 is right, 9 is left. Call positions from the objective, left to right: 12, 3, 6, 9.</p>
+<p>Buildings are numbered by side, clockwise from the face. Side 1 is the main entrance. Side 2 is on the left as you face side 1, side 3 is the back, side 4 is the right.</p>
+        
+        <p class="qual-source">— remaeus and spec0ps, #turtle-brigade</p>
+      </section>
+<section class="qual-lesson" id="lesson-four-fs">
+        <div class="qual-track">infantry</div>
+        <h2>The golden rule of direct action: the 4 Fs</h2>
+        <p>Find, Fix, Flank, Finish. In a four-man squad that means at least two elements.</p>
+        <ul><li>Find: spot the enemy and call it out.</li><li>Fix: the primary element puts fire on them, pinning them or killing them outright.</li><li>Flank: the other element moves laterally, then forward, into an L-shaped ambush.</li><li>Finish: the second element assaults from the other leg of the L, forcing the enemy out of cover for the primary to take.</li></ul>
+        <p class="qual-source">— spec0ps, #turtle-brigade</p>
+      </section>
+<section class="qual-lesson" id="lesson-entries">
+        <div class="qual-track">infantry</div>
+        <h2>Entries and rooms</h2>
+        <p>Nobody goes into a room alone while threats are active. Work in pairs and stay with your buddy.</p>
+<p>Don't stand in a doorway when it opens: let your buddy open it, and put a gun on the throw side first. Square the threshold and pie it from outside.</p>
+<p>Mission drives risk. If nothing drives you in, fight from outside the door. If the mission takes you inside, clear the center from outside, enter, move laterally, and check your deep corner. If the man in front goes left, you go right. Stay on your wall until you call that you're going deep.</p>
+<p>Keep an L shape in any space so a threat can be answered with a flanking kill. Interlocking fields of fire: two people looking at the same door next to each other does nothing. Find work.</p>
+        
+        <p class="qual-source">— spec0ps, #turtle-brigade</p>
+      </section>
+<section class="qual-lesson" id="lesson-bounding">
+        <div class="qual-track">infantry</div>
+        <h2>Bounding</h2>
+        <p>One man suppresses while the other moves. Don't make your buddy reload while you're running.</p>
+<p>The mover calls &quot;moving&quot;, his buddy answers &quot;move&quot; once he has coverage. The mover goes past his buddy in the direction of travel, stops, and calls &quot;set&quot;. Then they swap.</p>
+<p>The last man bounding by tells the man with rear security &quot;last man&quot;: nobody else is coming, time to go. Whoever ends up last in the stack now holds rear security.</p>
+        
+        <p class="qual-source">— spec0ps, #turtle-brigade</p>
+      </section>
+<section class="qual-lesson" id="lesson-security">
+        <div class="qual-track">infantry</div>
+        <h2>Security and the second golden rule</h2>
+        <p>Fight for the back of your buddy's head. If he has contact in front, you check the corners and his blind spot, unless the threat needs both of you.</p>
+<p>Before leaving an area, dead checks, then loot last. Don't loot until the area is secure, and establish security before sensitive site exploitation.</p>
+<p>If you feel exposed, you are. Fix it. If you see a gap in coverage and you aren't doing anything, pull security for your buddy while he works. If it's worth shooting once, it's worth shooting twice.</p>
+        
+        <p class="qual-source">— spec0ps, #turtle-brigade</p>
+      </section>
+<section class="qual-lesson" id="lesson-kit">
+        <div class="qual-track">infantry</div>
+        <h2>Kit and the four-man squad</h2>
+        <p>Grenade everything. Before you move into a new area, before you go into a room, when you hear movement on the other side of a wall. Plasma grenades deny area and push people out of cover: carry at least two, and more in the pack.</p>
+<p>It's quicker to switch to your secondary than to reload, so keep a pistol on your hip. Carry two multi-tools, one medical and one tractor.</p>
+<p>One medic is enough, two at most. Take a pen for pain, then let the medic dose you. The superheavy and medic pair is the center push: keep pumping the heavy with adrenaline and medgel. A medic with a DMR or sniper fits the current meta.</p>
+<p>The high ground usually wins: it gives cover and an egress. Use natural cover as you move.</p>
+        
+        <p class="qual-source">— spec0ps, kress_the_mess, and remaeus, #turtle-brigade</p>
+      </section>
+<section class="qual-lesson" id="lesson-dogfighting-basics">
+        <div class="qual-track">dogfighting</div>
+        <h2>Every member flies</h2>
+        <p>Not everyone can be a fighter pilot, nor is the game only about it, but every member should have at least a basic competency in combat flight. Get your name on The Board by challenging anyone on it in #1v1-challenges, including pilots from other orgs.</p>
+<p>Duels are best-of sets. Report them with /1v1 and your opponent confirms; the Open League rates them with Elo. BRAVO SQUADRON trains on Friday Night Fights, and the best five percent go on to ALPHA SQUADRON.</p>
+        
+        <p class="qual-source">— remaeus, #getting-started and #bravo-squadron</p>
+      </section>
+<section class="qual-lesson" id="lesson-team-fights">
+        <div class="qual-track">dogfighting</div>
+        <h2>Team fights</h2>
+        <p>From BRAVO's after-action reviews: maintain distance, stick together, and gang up on one or two targets. Light, agile ships win team fights: Hornets, Talons, Arrows, and Wolves, not heavies.</p>
+<p>What to drill: merges, speed control, and fighting outnumbered (1vX). Keep situational awareness on comms and in the air, and move as a unit between rotations.</p>
+<p>Listen to position calls. There is a push and pull between primary and secondary; done well, we control the enemy's position completely.</p>
+        <ul><li>Gimbals cost you fire rate. On a medium or heavy ship that matters less, and it helps a lot when a light fighter circles you.</li><li>Melee rotation: a chain is evader, attacker, and shadow. Run the drill at /drills/melee-rotation.</li></ul>
+        <p class="qual-source">— ruslik766, kress_the_mess, and remaeus, #bravo-squadron</p>
+      </section>
+<section class="qual-lesson" id="lesson-flight-setup">
+        <div class="qual-track">dogfighting</div>
+        <h2>Setup and the power triangle</h2>
+        <p>Before the fight: pip precision lines on, G-safe off, decouple, full power to shields.</p>
+<p>Start each fight with full power to shields and stay there while any sliver remains. Once shields are completely down, switch to full power to weapons: you're unlikely to regenerate shields, so take the bigger ammo pool. Full power to boost only when shields and guns are replenished and you're at a safe distance.</p>
+<p>Full power to shields cuts incoming damage by about 30% and starts regen sooner. Full power to weapons raises ammo capacity and regen.</p>
+        <ul><li>Velocity indicator always on; look-ahead, head bob, G-force head movement, and camera shake off.</li><li>Field of view as high as is comfortable, for your periphery.</li></ul>
+        <p class="qual-source">— G00N Flight Manual: Dogfighting 101</p>
+      </section>
+<section class="qual-lesson" id="lesson-flight-fundamentals">
+        <div class="qual-track">dogfighting</div>
+        <h2>Decoupled, boost, and orientation</h2>
+        <p>Fight primarily decoupled: it keeps your momentum, saves boost, and makes you harder to hit. Toggle coupled briefly to cut a turn or slow down.</p>
+<p>Use as little boost as possible. The more momentum you carry in one direction, the more boost it takes to go anywhere else: overboosting makes you predictable, kills your agility, and starts the boost death cycle. Tap it to adjust momentum or push the crosshair onto the pip. Try a couple of fights with no boost at all.</p>
+<p>Roll is the fastest axis, pitch second, yaw slowest. Roll, then pitch onto the target; use yaw only for small corrections.</p>
+<p>Keep your nose on the target so they only ever see your smallest profile, and you keep eyes on them. Every strafe is the same speed except down strafe, so avoid it.</p>
+        <ul><li>Repeaters and gatlings: effective about 1.5 km, optimal 700 m or less.</li><li>Cannons: effective about 1 km, optimal 600 m or less.</li><li>Staggered fire at range tests your aim, saves ammo, and keeps their shields from recharging.</li></ul>
+        <p class="qual-source">— G00N Flight Manual: Dogfighting 101</p>
+      </section>
+<section class="qual-lesson" id="lesson-merge">
+        <div class="qual-track">dogfighting</div>
+        <h2>The merge and reading your opponent</h2>
+        <p>Arena Commander free flight has rules: flare before each fight, and fight only once the other pilot flares and you've merged (passed each other).</p>
+<p>Approach without boost on full shields. Prenose, turning your nose to where the target will be after the merge, starting 800 m to 1 km out. Not too hard or too soon, or they'll catch it and take your rear. After the merge, at most one pot shot before you bring it inside optimal range.</p>
+<p>Defensive pilots strafe away at the edge of range: close the distance and orbit them. Offensive &quot;knife fighters&quot; orbit at 200 to 500 m hunting your blind spots: gain distance unless you're better at it. Balanced pilots fight mid-range and adapt: be unpredictable and bait them into your style.</p>
+<p>In the PU you get one read: judge by their ship size against yours, their weapons (cannons lean offensive, repeaters defensive), and the numbers. Outnumbered pilots fly passive and look to quantum out; if you're outnumbered, expect them to press.</p>
+        
+        <p class="qual-source">— G00N Flight Manual: Dogfighting 101</p>
+      </section>
+<section class="qual-lesson" id="lesson-flight-doctrine">
+        <div class="qual-track">dogfighting</div>
+        <h2>Learn to fly properly</h2>
+        <p>Even if you plan to fly a capital ship: an Arrow or Gladius is mandatory, take the 101 class, spend time in Arena Commander, and get ranked.</p>
+<p>Vehicle priority from the SOP: a Dragonfly, a C8R Pisces Rescue, then a snub fighter.</p>
+        
+        <p class="qual-source">— PERMAFLEET SOP: training manual and kit</p>
+      </section>
+<section class="qual-lesson" id="lesson-leadership">
+        <div class="qual-track">leadership</div>
+        <h2>How we lead</h2>
+        <p>Ranks are earned through participation: show up regularly, attend scheduled events, and excel at the tasks you're given. Many operations are public, so listen in to learn how we operate and find a role.</p>
+<p>Prospect IV makes a member eligible for a squadron, but leadership selects. Elite units are earned on performance and never applied for. G00N SQUAD membership requires Flight School, Ground School, and Officer School; anyone may nominate, and the selection is made by leadership.</p>
+<p>Selection is modeled on Delta: disciplines are scored 1 to 5 and decided by the officer group. Unlike Delta, we tell you what we score: dogfighting, FPS, CQB, communications, leadership, officership, party management, target prioritization, coaching, and many more.</p>
+<p>Officers are active and vocal helping new players. Team leads carry squad-to-squad tactics so operators can talk only to their squad.</p>
+        
+        <p class="qual-source">— remaeus, #getting-started and #turtle-brigade</p>
+      </section>
+<section class="qual-lesson" id="lesson-taking-command">
+        <div class="qual-track">leadership</div>
+        <h2>Taking command of PERMAFLEET</h2>
+        <p>Anyone taking command re-establishes, in order:</p>
+        <ul><li>One active objective: make money, advance the science, or enrich the knowledgebase, clearly defined for everyone.</li><li>Clear comms doctrine, such as a &quot;time on&quot; / &quot;time off&quot; call for radio-style comms in critical periods.</li><li>An Area of Operations on a specific body, for example &quot;Crusader, Yela, OM1&quot;.</li><li>A spawn point for everyone, with a reminder to set it, then get to the AO.</li><li>Warp together, stay together, attack together.</li><li>Be the dominant voice in the room: clear, authoritative, and educational.</li></ul>
+        <p class="qual-source">— PERMAFLEET SOP: procedure</p>
+      </section>
+<section class="qual-lesson" id="lesson-command-duties">
+        <div class="qual-track">leadership</div>
+        <h2>Leads, missions, and handoffs</h2>
+        <p>Assign a flight lead to call targets, direct fire, and organize movement, and a ground lead to do the same for the away team. Officers are prioritized for lead positions.</p>
+<p>Call CHECK CHECK CHECK to clear the radio and confirm all ready before fleet movements.</p>
+<p>Keep the fleet in action: always have a primary mission shared with the party, and commanders run no more than two extra missions at a time. Capital ships support the teams: EVA pickups and fleet battles.</p>
+<p>HQ is online at all times. At the end of your session, transfer command with a clear assignment of duty to the next officer, ideally with an after-action report: events, learnings, commendations. Stepping away to focus? Transfer the party lead.</p>
+<p>Grow the ranks with quality and candor: select the best, and speak with them honestly. Keep meetings on time.</p>
+        
+        <p class="qual-source">— PERMAFLEET SOP: procedure, headquarters, and objectives</p>
+      </section>
+<section class="qual-lesson" id="lesson-recon">
+        <div class="qual-track">leadership</div>
+        <h2>Recon: information dominance</h2>
+        <p>Recon enables victory through information, not direct combat. Recon is a mindset, not a loadout.</p>
+<p>No launch without a clear objective, an extraction plan, and a reporting cadence. Insert with EM/IR discipline, disperse, and collect passively. Engage only on imminent compromise, an isolated high-value target, or command's order.</p>
+<p>Report &quot;X hostiles, armor type, location, movement, awareness.&quot; If compromised, the cell lead calls Phase Echo: disengage immediately, no loot. Recon lives to report again.</p>
+<p>Prohibited: kill chasing, looting during live recon, unapproved kit changes, ego engagements. Failure is reviewed, not punished, unless discipline was broken, and the after-action review is mandatory. Promotion is by command consensus, not popularity.</p>
+        
+        <p class="qual-source">— PERMAFLEET SOP: Recon Unit SOP</p>
+      </section>
+      <h2 style="text-align: center;">Ready?</h2>
+      <p class="operations-intro">Pick a qualification. Questions are drawn at random every time.</p>
+      <div class="qual-options">
+        <article class="operation-card">
+          <h2 class="operation-name">Infantry</h2>
+          <p class="operation-tagline">TURTLE BRIGADE</p>
+          <p class="operation-summary">Ground doctrine from spec0ps and the TURTLE BRIGADE.</p>
+          <div class="operation-links"><a class="goon-button" href="/qualifications/infantry">Take the Test</a></div>
+        </article>
+<article class="operation-card">
+          <h2 class="operation-name">Dogfighting</h2>
+          <p class="operation-tagline">BRAVO SQUADRON</p>
+          <p class="operation-summary">Combat flight as BRAVO SQUADRON flies it.</p>
+          <div class="operation-links"><a class="goon-button" href="/qualifications/dogfighting">Take the Test</a></div>
+        </article>
+<article class="operation-card">
+          <h2 class="operation-name">Leadership</h2>
+          <p class="operation-tagline">PERMAFLEET OFFICERS</p>
+          <p class="operation-summary">Comms, ranks, and how PERMAFLEET is led.</p>
+          <div class="operation-links"><a class="goon-button" href="/qualifications/leadership">Take the Test</a></div>
+        </article>
+      </div>
+      <footer>
+        <div style="padding-top: 2em;"><a class="footer-login-button" href="/sessions">&gt; LOGIN &lt;</a></div>
+        <div class="site-alliance"><small>Member of THE <a href="/operations/PERMAFLEET">PERMAFLEET PROTECTORATE</a></small></div>
+        <div><small>&copy; big lol</small></div>
+      </footer>
+    </main>
+<main class="qual-page" data-path="/qualifications" data-title="QUALIFICATIONS — GOON SQUAD">
+      <h1>QUALIFICATIONS</h1>
+      <p class="operations-intro">Infantry, dogfighting, and leadership tests drawn from our doctrine. Questions are randomized every time. <a href="/lessons">Read the lessons first.</a></p>
+      <div class="qual-options">
+        <article class="operation-card">
+          <h2 class="operation-name">Infantry</h2>
+          <p class="operation-tagline">TURTLE BRIGADE</p>
+          <p class="operation-summary">Ground doctrine from spec0ps and the TURTLE BRIGADE.</p>
+          <div class="operation-links"><a class="goon-button" href="/qualifications/infantry">Take the Test</a></div>
+        </article>
+<article class="operation-card">
+          <h2 class="operation-name">Dogfighting</h2>
+          <p class="operation-tagline">BRAVO SQUADRON</p>
+          <p class="operation-summary">Combat flight as BRAVO SQUADRON flies it.</p>
+          <div class="operation-links"><a class="goon-button" href="/qualifications/dogfighting">Take the Test</a></div>
+        </article>
+<article class="operation-card">
+          <h2 class="operation-name">Leadership</h2>
+          <p class="operation-tagline">PERMAFLEET OFFICERS</p>
+          <p class="operation-summary">Comms, ranks, and how PERMAFLEET is led.</p>
+          <div class="operation-links"><a class="goon-button" href="/qualifications/leadership">Take the Test</a></div>
+        </article>
+      </div>
+      <footer>
+        <div style="padding-top: 2em;"><a class="footer-login-button" href="/sessions">&gt; LOGIN &lt;</a></div>
+        <div class="site-alliance"><small>Member of THE <a href="/operations/PERMAFLEET">PERMAFLEET PROTECTORATE</a></small></div>
+        <div><small>&copy; big lol</small></div>
+      </footer>
+    </main>
+<main class="qual-page" data-path="/qualifications/infantry" data-title="Infantry test — QUALIFICATIONS — GOON SQUAD">
+      <p class="page-back"><a href="/lessons">&larr; Lessons</a></p>
+      <h1>Infantry qualification</h1>
+      <p class="operations-intro">Ground doctrine from spec0ps and the TURTLE BRIGADE.</p>
+      <form class="qual-test" data-test="infantry"></form>
+      <footer>
+        <div style="padding-top: 2em;"><a class="footer-login-button" href="/sessions">&gt; LOGIN &lt;</a></div>
+        <div class="site-alliance"><small>Member of THE <a href="/operations/PERMAFLEET">PERMAFLEET PROTECTORATE</a></small></div>
+        <div><small>&copy; big lol</small></div>
+      </footer>
+    </main>
+<main class="qual-page" data-path="/qualifications/dogfighting" data-title="Dogfighting test — QUALIFICATIONS — GOON SQUAD">
+      <p class="page-back"><a href="/lessons">&larr; Lessons</a></p>
+      <h1>Dogfighting qualification</h1>
+      <p class="operations-intro">Combat flight as BRAVO SQUADRON flies it.</p>
+      <form class="qual-test" data-test="dogfighting"></form>
+      <footer>
+        <div style="padding-top: 2em;"><a class="footer-login-button" href="/sessions">&gt; LOGIN &lt;</a></div>
+        <div class="site-alliance"><small>Member of THE <a href="/operations/PERMAFLEET">PERMAFLEET PROTECTORATE</a></small></div>
+        <div><small>&copy; big lol</small></div>
+      </footer>
+    </main>
+<main class="qual-page" data-path="/qualifications/leadership" data-title="Leadership test — QUALIFICATIONS — GOON SQUAD">
+      <p class="page-back"><a href="/lessons">&larr; Lessons</a></p>
+      <h1>Leadership qualification</h1>
+      <p class="operations-intro">Comms, ranks, and how PERMAFLEET is led.</p>
+      <form class="qual-test" data-test="leadership"></form>
+      <footer>
+        <div style="padding-top: 2em;"><a class="footer-login-button" href="/sessions">&gt; LOGIN &lt;</a></div>
+        <div class="site-alliance"><small>Member of THE <a href="/operations/PERMAFLEET">PERMAFLEET PROTECTORATE</a></small></div>
+        <div><small>&copy; big lol</small></div>
+      </footer>
+    </main>
 <main class="drill-page" id="drill-melee-rotation" data-path="/drills/melee-rotation" data-title="Melee Rotation Drill — GOON SQUAD">
       <p class="page-back"><a href="/drills">&larr; Drills</a></p>
       <melee-rotation-drill class="drill-element" heading="Melee Rotation Drill"></melee-rotation-drill>
@@ -3121,7 +3924,7 @@ html[data-look=bright]{color-scheme:light}
         <div><small>&copy; big lol</small></div>
       </footer>
     </main>
-    <main id="tournaments-page" class="tournaments-page" data-api="/services/tournaments" data-base="/tournaments">
+    <main id="tournaments-page" class="tournaments-page" data-api="/services/tournaments" data-base="/tournaments" data-login="/sessions">
       <h1>TOURNAMENTS</h1>
       <p class="operations-intro">Squad tournaments, on record. Create one, score each game, and the winners are kept for posterity.</p>
       <section class="tournament-section">
@@ -3131,6 +3934,7 @@ html[data-look=bright]{color-scheme:light}
       <section class="tournament-section">
         <h2>New tournament</h2>
         <p class="tournament-muted">Pick a name, format, and start time. The bracket and every result are kept on record, and once there’s a champion every set played counts as a duel in the <a href="/leagues/open-league">Open League</a>.</p>
+        <p class="tournament-muted" id="tournament-signin" hidden><a href="/sessions">Sign in</a> to create a tournament or score games.</p>
         <form class="tournament-form" id="tournament-create-form">
           <label>Name <input name="name" maxlength="48" required placeholder="Gladius Cup"></label>
           <label>Tagline <input name="tagline" maxlength="120"></label>
@@ -3161,7 +3965,7 @@ html[data-look=bright]{color-scheme:light}
         <div><small>&copy; big lol</small></div>
       </footer>
     </main>
-<main id="tournament-page" class="tournament-page" data-api="/services/tournaments" data-base="/tournaments" data-site-title="GOON SQUAD">
+<main id="tournament-page" class="tournament-page" data-api="/services/tournaments" data-base="/tournaments" data-login="/sessions" data-site-title="GOON SQUAD">
       <p class="page-back"><a id="tournament-back" href="/tournaments">&larr; Tournaments</a></p>
       <div class="tournament-view" id="tournament-view"><p class="tournament-muted">Loading…</p></div>
       <section class="tournament-log" id="tournament-log" hidden></section>
@@ -3171,7 +3975,7 @@ html[data-look=bright]{color-scheme:light}
         <div><small>&copy; big lol</small></div>
       </footer>
     </main>
-    <main id="leagues-page" class="league-page" data-api="/services/leagues" data-base="/leagues">
+    <main id="leagues-page" class="league-page" data-api="/services/leagues" data-base="/leagues" data-login="/sessions">
       <h1>LEAGUES</h1>
       <p class="operations-intro">Standing duel leagues with Elo ratings. Start a perpetual ladder or a seasonal one, log each duel, and the ratings update.</p>
       <section class="tournament-section">
@@ -3180,6 +3984,7 @@ html[data-look=bright]{color-scheme:light}
       </section>
       <section class="tournament-section">
         <h2>New league</h2>
+        <p class="tournament-muted" id="league-signin" hidden><a href="/sessions">Sign in</a> to start a league or log duels.</p>
         <form class="tournament-form" id="league-create-form">
           <label>Name <input name="name" maxlength="48" required placeholder="Gladius Ladder"></label>
           <label>Tagline <input name="tagline" maxlength="120"></label>
@@ -3220,7 +4025,7 @@ html[data-look=bright]{color-scheme:light}
         <div><small>&copy; big lol</small></div>
       </footer>
     </main>
-    <main id="league-page" class="league-page" data-api="/services/leagues" data-base="/leagues" data-site-title="GOON SQUAD">
+    <main id="league-page" class="league-page" data-api="/services/leagues" data-base="/leagues" data-login="/sessions" data-site-title="GOON SQUAD">
       <p class="page-back"><a href="/leagues">&larr; Leagues</a></p>
       <div class="league-view" id="league-view"><p class="tournament-muted">Loading…</p></div>
       <div id="league-help" hidden><section class="tournament-section league-help">
@@ -5219,6 +6024,62 @@ html[data-look=bright]{color-scheme:light}
         </tbody>
       </table>
     </main>
+    <main id="videos-page" class="videos-page" data-api="/services/clips" data-base="/videos" data-login="/sessions">
+      <h1>VIDEOS</h1>
+      <p class="operations-intro">Every film cut from our Discord clips. A project is a draft until it is rendered; drafts play here at preview quality. Take any of them into DaVinci Resolve, Premiere Pro, or Final Cut Pro, and bring your cut back.</p>
+      <p class="video-status" id="videos-status" role="status">Loading videos…</p>
+      <div class="videos-grid" id="videos-grid"></div>
+      <section class="video-section">
+        <h2>Import a timeline</h2>
+        <p class="video-muted">Cut in DaVinci Resolve, Premiere Pro, Final Cut Pro, or Kdenlive, then bring the edit back as a new draft. Import OpenTimelineIO (.otio), CMX 3600 EDL (.edl), Final Cut Pro 7 XML (.xml), or FCPXML (.fcpxml). Sources are matched to the <a href="/clips">clip library</a> by the <code>goon-&lt;clip&gt;</code> file names our exports use, or by the original Discord file name.</p>
+        <p class="video-muted" id="videos-signin" hidden><a href="/sessions">Sign in</a> to import a timeline or start a project.</p>
+        <form class="video-form" id="videos-import" hidden>
+          <input type="file" name="file" accept=".otio,.edl,.xml,.fcpxml" required aria-label="Timeline file">
+          <input type="text" name="name" maxlength="80" placeholder="Name (optional)" aria-label="Video name">
+          <button class="goon-button" type="submit">Import</button>
+        </form>
+        <p class="video-status" id="videos-import-status" role="status"></p>
+      </section>
+    </main>
+    <main id="video-page" class="video-page" data-api="/services/clips" data-base="/videos" data-login="/sessions">
+      <p class="page-back"><a href="/videos">&larr; Videos</a></p>
+      <h1 id="video-title">Video</h1>
+      <p class="video-muted" id="video-meta"></p>
+      <p class="video-status" id="video-status" role="status">Loading…</p>
+      <ul class="video-warnings" id="video-warnings" hidden></ul>
+      <div class="video-stage" id="video-stage">
+        <video id="video-player" controls playsinline preload="metadata" hidden></video>
+        <video id="video-draft" playsinline preload="auto" hidden></video>
+        <img id="video-still" alt="" hidden>
+      </div>
+      <div class="video-draft-bar" id="video-draft-bar" hidden>
+        <button class="goon-button" type="button" id="video-draft-play">Play draft</button>
+        <progress id="video-draft-progress" max="1" value="0"></progress>
+        <span class="video-muted" id="video-draft-time">0:00</span>
+      </div>
+      <p class="video-muted" id="video-note"></p>
+      <div class="video-actions">
+        <a class="goon-button" id="video-edit" href="/clips">Edit in Clips</a>
+        <button class="goon-button" type="button" id="video-render" hidden>Render</button>
+        <a class="goon-button" id="video-download" hidden>Download MP4</a>
+        <a class="goon-button" id="video-sources" hidden>Sources</a>
+      </div>
+      <section class="video-section">
+        <h2>Open in another editor</h2>
+        <p class="video-muted">Download the timeline, then point your editor at the media: every source is named <code>goon-&lt;clip&gt;</code> and linked from the file, so relinking by name finds it.</p>
+        <ul class="video-exports" id="video-exports"></ul>
+      </section>
+      <section class="video-section">
+        <h2>Import a new cut</h2>
+        <p class="video-muted">Replace this video's program with a timeline from another editor. It is saved as a new revision; the old ones are kept.</p>
+        <p class="video-muted" id="video-signin" hidden><a href="/sessions">Sign in</a> to import a cut or render.</p>
+        <form class="video-form" id="video-import" hidden>
+          <input type="file" name="file" accept=".otio,.edl,.xml,.fcpxml" required aria-label="Timeline file">
+          <button class="goon-button" type="submit">Import as a new revision</button>
+        </form>
+        <p class="video-status" id="video-import-status" role="status"></p>
+      </section>
+    </main>
     <main id="discord-page" class="discord-page">
       <h1>Discord</h1>
       <p class="discord-lead">Slash commands for the goon.vc bot. This is the same help as <code>/help</code>, with every command and argument written out.</p>
@@ -5704,10 +6565,15 @@ html[data-look=bright]{color-scheme:light}
         var orgEl = orgMatch ? document.getElementById('org-' + decodeURIComponent(orgMatch[1]).toUpperCase()) : null;
         var isResources = path.toLowerCase() === "/resources";
         var isGoonCitizen = path.toLowerCase() === "/resources/gooncitizen";
+        var isPassport = path.toLowerCase() === "/resources/passport";
         var isLeaderboard = path.toLowerCase() === "/resources/1v1-leaderboard";
         var toolEl = null;
         document.querySelectorAll('.tool-page').forEach(function (el) {
           if (el.getAttribute('data-path') === path.toLowerCase()) toolEl = el;
+        });
+        var qualEl = null;
+        document.querySelectorAll('.qual-page').forEach(function (el) {
+          if (el.getAttribute('data-path') === path.toLowerCase()) qualEl = el;
         });
         var isDrills = path.toLowerCase() === "/drills";
         var drillEl = null;
@@ -5741,6 +6607,8 @@ html[data-look=bright]{color-scheme:light}
         var bountiesBase = "/bounties";
         var isBounties = path.toLowerCase() === bountiesBase;
         var isShips = path.toLowerCase() === "/ships";
+        var isVideos = path.toLowerCase() === "/videos";
+        var videoEl = path.toLowerCase().indexOf("/videos/") === 0 ? document.getElementById('video-page') : null;
         var bountyEl = path.toLowerCase().indexOf(bountiesBase + '/') === 0 ? document.getElementById('bounty-page') : null;
         var isPermafleet = path.toLowerCase() === permafleetPath.toLowerCase();
         var isSchedule = path.toLowerCase() === schedulePath.toLowerCase();
@@ -5767,7 +6635,7 @@ html[data-look=bright]{color-scheme:light}
         var scheduleEl = document.getElementById('permafleet-schedule');
 
         if (home) {
-          home.style.display = (!isLogin && !isDiscord && !isRsiClaim && !isWaiting && !isMembers && !isMember && !isAdmin && !isCampaigns && !isEvents && !isOperations && !isIdleRPG && !idlerpgPlayerEl && !isOrganizations && !orgEl && !isRedArmy && !isResources && !isGoonCitizen && !isLeaderboard && !toolEl && !isDrills && !drillEl && !isTournaments && !tournamentEl && !isLeagues && !leagueEl && !isClips && !isClipTimeline && !clipProjectEl && !marketEl && !isBounties && !bountyEl && !isShips && !isPermafleet && !isSchedule && !isSquadrons && !squadronEl && !isOperate && !isOnboarding && !isVotes && !voteEl && !isFederations && !federationEl) ? 'block' : 'none';
+          home.style.display = (!isLogin && !isDiscord && !isRsiClaim && !isWaiting && !isMembers && !isMember && !isAdmin && !isCampaigns && !isEvents && !isOperations && !isIdleRPG && !idlerpgPlayerEl && !isOrganizations && !orgEl && !isRedArmy && !isResources && !isGoonCitizen && !isPassport && !isLeaderboard && !toolEl && !isDrills && !drillEl && !qualEl && !isTournaments && !tournamentEl && !isLeagues && !leagueEl && !isClips && !isClipTimeline && !clipProjectEl && !marketEl && !isBounties && !bountyEl && !isShips && !isVideos && !videoEl && !isPermafleet && !isSchedule && !isSquadrons && !squadronEl && !isOperate && !isOnboarding && !isVotes && !voteEl && !isFederations && !federationEl) ? 'block' : 'none';
         }
         if (login) login.style.display = isLogin ? 'block' : 'none';
         var rsiClaimEl = document.getElementById('rsi-page');
@@ -5799,6 +6667,8 @@ html[data-look=bright]{color-scheme:light}
         var gooncitizenEl = document.getElementById('gooncitizen-page');
         if (resourcesEl) resourcesEl.style.display = isResources ? 'block' : 'none';
         if (gooncitizenEl) gooncitizenEl.style.display = isGoonCitizen ? 'block' : 'none';
+        var passportEl = document.getElementById('passport-page');
+        if (passportEl) passportEl.style.display = isPassport ? 'block' : 'none';
         var leaderboardEl = document.getElementById('leaderboard-page');
         if (leaderboardEl) leaderboardEl.style.display = isLeaderboard ? 'block' : 'none';
         document.querySelectorAll('.tool-page').forEach(function (el) {
@@ -5813,6 +6683,9 @@ html[data-look=bright]{color-scheme:light}
             document.body.appendChild(toolTag);
           }
         }
+        document.querySelectorAll('.qual-page').forEach(function (el) {
+          el.style.display = el === qualEl ? 'block' : 'none';
+        });
         var drillsEl = document.getElementById('drills-page');
         if (drillsEl) drillsEl.style.display = isDrills ? 'block' : 'none';
         document.querySelectorAll('.drill-page').forEach(function (el) {
@@ -5843,6 +6716,10 @@ html[data-look=bright]{color-scheme:light}
         if (bountyPageEl) bountyPageEl.style.display = bountyEl ? 'block' : 'none';
         var shipsEl = document.getElementById('ships-page');
         if (shipsEl) shipsEl.style.display = isShips ? 'block' : 'none';
+        var videosEl = document.getElementById('videos-page');
+        if (videosEl) videosEl.style.display = isVideos ? 'block' : 'none';
+        var videoPageEl = document.getElementById('video-page');
+        if (videoPageEl) videoPageEl.style.display = videoEl ? 'block' : 'none';
         if (permafleetEl) permafleetEl.style.display = isPermafleet ? 'block' : 'none';
         document.body.classList.toggle('op-active', isPermafleet);
         if (scheduleEl) scheduleEl.style.display = isSchedule ? 'block' : 'none';
@@ -5880,8 +6757,10 @@ html[data-look=bright]{color-scheme:light}
         else if (isRedArmy) document.title = "RED ARMY — GOON SQUAD";
         else if (isResources) document.title = "RESOURCES — GOON SQUAD";
         else if (isGoonCitizen) document.title = "GoonCitizen — GOON SQUAD";
+        else if (isPassport) document.title = "Fabric Passport — GOON SQUAD";
         else if (isLeaderboard) document.title = "1v1 Leaderboard — GOON SQUAD";
         else if (toolEl) document.title = toolEl.getAttribute('data-title');
+        else if (qualEl) document.title = qualEl.getAttribute('data-title');
         else if (isDrills) document.title = "DRILLS — GOON SQUAD";
         else if (drillEl) document.title = drillEl.getAttribute('data-title');
         else if (isTournaments) document.title = "TOURNAMENTS — GOON SQUAD";
@@ -5893,6 +6772,7 @@ html[data-look=bright]{color-scheme:light}
         else if (isDiscord) document.title = "DISCORD — GOON SQUAD";
         else if (isBounties || bountyEl) document.title = "BOUNTIES — GOON SQUAD";
         else if (isShips) document.title = "SHIPS — GOON SQUAD";
+        else if (isVideos || videoEl) document.title = "VIDEOS — GOON SQUAD";
         else if (orgEl) document.title = (orgEl.querySelector('h1') || {}).textContent + ' — GOON SQUAD';
         else if (isPermafleet) document.title = "PERMAFLEET — GOON SQUAD";
         else if (isSchedule) document.title = "PERMAFLEET Weekly Ops — GOON SQUAD";
@@ -6848,7 +7728,7 @@ html[data-look=bright]{color-scheme:light}
   </script>
     <script>
     (function () {
-      var page = document.getElementById('gooncitizen-page');
+      var page = document.getElementById("gooncitizen-page");
       if (!page) return;
       var links = Array.prototype.slice.call(page.querySelectorAll('a[data-download]'));
       if (!links.length) return;
@@ -6870,7 +7750,42 @@ html[data-look=bright]{color-scheme:light}
             .catch(function () { return false; })
             .then(function (ok) { if (!ok) unavailable(link); return ok; });
         })).then(function (results) {
-          var fallback = page.querySelector('.gooncitizen-fallback');
+          var fallback = page.querySelector('.download-fallback');
+          if (fallback && results.indexOf(true) === -1) fallback.hidden = false;
+        });
+      }
+
+      if (!('IntersectionObserver' in window)) return check();
+      new IntersectionObserver(function (entries) {
+        if (entries.some(function (e) { return e.isIntersecting; })) check();
+      }).observe(page);
+    })();
+  </script>
+    <script>
+    (function () {
+      var page = document.getElementById("passport-page");
+      if (!page) return;
+      var links = Array.prototype.slice.call(page.querySelectorAll('a[data-download]'));
+      if (!links.length) return;
+      var checked = false;
+
+      function unavailable (link) {
+        link.removeAttribute('href');
+        link.removeAttribute('download');
+        link.setAttribute('aria-disabled', 'true');
+        link.title = 'Not available on this server yet';
+      }
+
+      function check () {
+        if (checked) return;
+        checked = true;
+        Promise.all(links.map(function (link) {
+          return fetch(link.getAttribute('href'), { method: 'HEAD', cache: 'no-store' })
+            .then(function (res) { return res.ok; })
+            .catch(function () { return false; })
+            .then(function (ok) { if (!ok) unavailable(link); return ok; });
+        })).then(function (results) {
+          var fallback = page.querySelector('.download-fallback');
           if (fallback && results.indexOf(true) === -1) fallback.hidden = false;
         });
       }
@@ -7025,11 +7940,117 @@ html[data-look=bright]{color-scheme:light}
     })();
   </script>
     <script src="/scripts/melee-rotation-drill.js?v=ee3092baf25e" defer></script>
-    <script src="/scripts/tournament-bracket.js?v=59df6854ce50" defer></script>
-    <script src="/scripts/tournaments.js?v=aa472dec7d92" defer></script>
-    <script src="/scripts/leagues.js?v=01d42380da36" defer></script>
+    <script>
+    (function () {
+      var TESTS = [{"id":"infantry","count":10,"pass":0.8,"questions":[{"q":"What are the 4 Fs of direct action, in order?","choices":["Find, Fix, Flank, Finish","Find, Flank, Fix, Finish","Fire, Fix, Flank, Follow","Fix, Find, Finish, Flank"],"answer":0,"why":"Find the enemy, fix them with fire, flank with the other element, finish from the other leg of the L."},{"q":"In the 4 Fs, what does the primary element do during Fix?","choices":["Puts fire on the enemy to pin or kill them","Moves laterally into an L","Loots the area","Calls for a medic"],"answer":0,"why":"Fix is establishing fire from the primary element."},{"q":"What shape does the flanking element form?","choices":["An L","A circle","A single file stack","A V"],"answer":0,"why":"An L-shaped ambush: lateral, then forward."},{"q":"On the clock face, what is 12 o'clock?","choices":["The primary objective or main entry","Due north","Wherever the squad lead faces","The rally point"],"answer":0,"why":"Establish 12 first: the primary objective or main entry. 6 is behind, 3 right, 9 left."},{"q":"Facing a building's main entrance (side 1), which side is side 2?","choices":["The left","The right","The back","The roof"],"answer":0,"why":"Sides go clockwise from the face: 2 left, 3 back, 4 right."},{"q":"Which side of a building is side 3?","choices":["The back","The left","The right","The main entrance"],"answer":0,"why":"Side 3 is the back."},{"q":"Threats are active. How many people go into a room alone?","choices":["Nobody","The point man","The medic","Whoever has the shotgun"],"answer":0,"why":"Nobody goes in a room alone with active threats. Stay with your buddy."},{"q":"The man in front of you enters and goes left. You go:","choices":["Right","Left, behind him","Deep into the room","Back out the door"],"answer":0,"why":"If he goes left, you go right, and stay on your wall until you call going deep."},{"q":"Nothing is driving you into a room. What does doctrine say?","choices":["Fight from outside the door","Clear it anyway","Grenade, then wait for orders","Loot it first"],"answer":0,"why":"Mission drives risk. Without a reason to go in, fight from outside."},{"q":"What is the second golden rule?","choices":["Fight for the back of your buddy's head","Always carry a knife","Never reload in cover","Loot before dead checks"],"answer":0,"why":"Cover your buddy's blind spot while he has contact."},{"q":"When do you loot?","choices":["Last, after dead checks and once the area is secure","As soon as an enemy drops","Before dead checks, quickly","Only the medic loots"],"answer":0,"why":"Dead checks, hold security, then loot last."},{"q":"You feel exposed. What do you do?","choices":["Fix it: you are exposed","Hold still so you aren't spotted","Call for a medic","Ignore it if nobody is shooting"],"answer":0,"why":"If you feel exposed, you are. Fix it."},{"q":"While bounding, what does the moving man call when he stops?","choices":["Set","Clear","Last man","Copy"],"answer":0,"why":"He calls \"set\", then his buddy calls \"moving\" and goes."},{"q":"What does \"last man\" mean?","choices":["Nobody else is coming; whoever is last now holds rear security","The squad lost a member","One round left in the magazine","The final room is clear"],"answer":0,"why":"The last man bounding by says it, and the last in the stack takes rear security."},{"q":"Why keep a pistol on your hip?","choices":["Switching to your secondary is faster than reloading","Pistols outdamage rifles","It's required to enter bunkers","To give to downed teammates"],"answer":0,"why":"It's quicker to switch to secondary than to reload."},{"q":"When should you throw a grenade?","choices":["Before entering a new area or room, or when you hear movement behind a wall","Only as a last resort","Only at vehicles","Never in CQB"],"answer":0,"why":"Grenade everything. Plasma grenades deny area and push enemies out of cover."},{"q":"How many medics does a four-man squad need?","choices":["One, two at most","Every player","None","Three"],"answer":0,"why":"One medic is really needed, two at most."},{"q":"Two of you are watching the same door, side by side. Doctrine says:","choices":["That does nothing. Find work and interlock your fields of fire","That's ideal coverage","Stack tighter","Both of you should reload"],"answer":0,"why":"Separate, interlocking coverage, far enough apart that the enemy has to traverse to hit you."},{"q":"If it's worth shooting once...","choices":["it's worth shooting twice","make it count","wait for the medic","call it out first"],"answer":0,"why":"And dead checks are as free as press checks."},{"q":"What is the pair at the center of the push?","choices":["Superheavy and medic","Two snipers","Pilot and gunner","Medic and looter"],"answer":0,"why":"Keep the superheavy pumped with adrenaline and medgel."}]},{"id":"dogfighting","count":10,"pass":0.8,"questions":[{"q":"Who is expected to have a basic competency in combat flight?","choices":["Every member","Only BRAVO SQUADRON","Only officers","Only ALPHA SQUADRON"],"answer":0,"why":"Not everyone is a fighter pilot, but every member should be able to fight in the air."},{"q":"How do you get your name on The Board?","choices":["Challenge anyone on it in #1v1-challenges","Apply to an officer","Attend three trainings","Win a tournament only"],"answer":0,"why":"Anyone can challenge anyone, including pilots from other orgs."},{"q":"How is a duel logged to the Open League?","choices":["/1v1, and the opponent confirms","An officer types it in","It's automatic from the game","Post a screenshot"],"answer":0,"why":"/1v1 proposes the result; the opponent confirms it."},{"q":"How are Open League ratings computed?","choices":["Elo, replayed from duels in order","Kills per hour","Officer votes","Hours flown"],"answer":0,"why":"The league is Elo-rated from the duels played."},{"q":"In a team fight, what should the squadron focus on?","choices":["Ganging up on one or two targets","One-on-one duels","Whoever shot you last","The largest ship"],"answer":0,"why":"Stick together and focus fire."},{"q":"Which ships did BRAVO's review recommend for team fights?","choices":["Light fighters: Hornets, Talons, Arrows, Wolves","Heavies only","Whatever you own","Bombers"],"answer":0,"why":"No heavy ships; light, agile fighters."},{"q":"Which skills did BRAVO name as needing drills?","choices":["Merges, speed control, and fighting outnumbered","Landing and refueling","Mining and salvage","Quantum travel"],"answer":0,"why":"Merging, speed control, and 1vX."},{"q":"What does using gimbals cost you?","choices":["Fire rate","Shield strength","Top speed","Nothing"],"answer":0,"why":"Rate of fire drops; it matters less on medium and heavy ships."},{"q":"When do gimbals help most?","choices":["When a light fighter circles your medium or heavy ship","In a head-on joust","Never","Only in racing"],"answer":0,"why":"They track a nimble fighter you can't out-turn."},{"q":"In the melee rotation, a chain is made of:","choices":["Evader, attacker, and shadow","Lead and wing","Bait and hammer","Tank, healer, damage"],"answer":0,"why":"At least three callsigns: evader, attacker, shadow."},{"q":"What lets a squadron control the enemy's position?","choices":["Listening to position calls and the push and pull of primary and secondary","Flying faster than them","Staying silent","Spreading out alone"],"answer":0,"why":"Good position calls let us puppeteer the enemy."},{"q":"When does BRAVO SQUADRON run official training?","choices":["Friday Night Fights","Sunday mornings","Only during tournaments","Whenever an officer pings"],"answer":0,"why":"Official training runs on Friday Night Fights."},{"q":"Who goes on to ALPHA SQUADRON?","choices":["The top five percent of BRAVO, on performance","Anyone who applies","Prospect IV and up","Every org officer"],"answer":0,"why":"ALPHA is earned by performance, never applied for."},{"q":"Between rotations, the squadron should:","choices":["Move as a unit and keep situational awareness","Split up and hunt","Go quiet on comms","Land and rearm one at a time"],"answer":0,"why":"Maintain SA on comms and in the air and move together."},{"q":"Before diving into a fight you should:","choices":["Wait for at least one teammate","Go first to set the tone","Turn off comms","Switch to a heavy fighter"],"answer":0,"why":"G00Ns are never alone."},{"q":"What power setting do you start a fight on?","choices":["Full shields","Full weapons","Full boost","Balanced"],"answer":0,"why":"Stay on shields while any remains, then switch to weapons."},{"q":"Your shields are completely down. Where does power go?","choices":["Full weapons, for the larger ammo pool","Full shields, to regen them","Full boost, to escape","Leave it"],"answer":0,"why":"You're unlikely to regen shields mid-fight, so take the ammo."},{"q":"Which flight mode should you mostly fight in?","choices":["Decoupled","Coupled","Cruise","Precision"],"answer":0,"why":"It keeps momentum, saves boost, and makes you harder to hit."},{"q":"What's the most common mistake new fighters make?","choices":["Boosting too much","Using decoupled mode","Firing too little","Flying a light fighter"],"answer":0,"why":"Overboosting makes you predictable and drains boost."},{"q":"Which axis is fastest?","choices":["Roll","Pitch","Yaw","They are equal"],"answer":0,"why":"Roll, then pitch onto target; yaw is slowest."},{"q":"What does prenosing mean?","choices":["Turning your nose to where the target will be after the merge","Firing before the merge","Boosting at the merge","Flaring"],"answer":0,"why":"Done well, you get volleys off before they nose onto you."},{"q":"What is a laser repeater's optimal range?","choices":["700 m or less","1.5 km","300 m","2 km"],"answer":0,"why":"Effective about 1.5 km, optimal 700 m or less."},{"q":"What is a cannon's optimal range?","choices":["600 m or less","1.5 km","1 km","200 m"],"answer":0,"why":"Effective about 1 km, optimal 600 m or less."},{"q":"In Arena Commander free flight, when does the fight start?","choices":["After both pilots flare and merge","On spawn","When either pilot fires","At 2 km"],"answer":0,"why":"Flare first, then fight after you pass each other."},{"q":"Why keep your nose on your opponent?","choices":["It shows your smallest profile and keeps eyes on them","It charges shields","It raises fire rate","It hides you from radar"],"answer":0,"why":"You don't need the pip on them at all times, just the nose."},{"q":"Which strafe is slower than the others?","choices":["Down","Up","Left","Forward"],"answer":0,"why":"All strafes are the same speed except down."},{"q":"An opponent strafes away at the edge of range. How do you beat them?","choices":["Close the distance and orbit them","Match them at range","Boost away","Wait them out"],"answer":0,"why":"Defensive fighters are easy prey once you're inside range."},{"q":"Which ship is mandatory for every member, even future capital pilots?","choices":["An Arrow or Gladius","A Hornet","An Idris","A Cutlass"],"answer":0,"why":"Learn to fly properly first."},{"q":"A good drill to break overboosting is:","choices":["Fight a couple of fights without any boost","Fight only coupled","Turn off shields","Fly only heavies"],"answer":0,"why":"It shows how little boost you need."}]},{"id":"leadership","count":10,"pass":0.8,"questions":[{"q":"How should you open a transmission?","choices":["Recipient, callsign, action","\"Hey, it's me\"","Action first, then names","Callsign only"],"answer":0,"why":"\"Spec, this is Chairman, moving to your position.\""},{"q":"Which words do we avoid on comms?","choices":["I, me, and you","Copy and roger","Moving and set","Numbers"],"answer":0,"why":"Callsigns over pronouns."},{"q":"When combat comms are hot, you should:","choices":["Share only the most relevant information, briefly","Narrate everything you see","Stay off comms entirely","Talk over the team lead"],"answer":0,"why":"Brevity."},{"q":"In what order do you call contact?","choices":["What you have, direction, distance or marker, then the rest","Distance, then your name","Your status, then the enemy","Whatever comes to mind first"],"answer":0,"why":"\"Shots south, 170, upper left window, P6 sniper, heavy armor.\""},{"q":"Who talks squad to squad?","choices":["Team leads","Every operator","Only the medic","Nobody"],"answer":0,"why":"Operators speak to their squad; team leads handle squad-to-squad tactics."},{"q":"What does 10-9 mean?","choices":["Say again","Affirmative","Out of service","Use caution"],"answer":0,"why":"10-4 is affirmative, 10-9 say again, 10-3 stop transmitting."},{"q":"What does 10-3 mean?","choices":["Stop transmitting","Signal good","Busy","In service"],"answer":0,"why":"PERMAFLEET radio codes."},{"q":"A member has no mic. Can they take part?","choices":["Yes, but they must be able to listen","No, mics are required","Only in text chat","Only as cargo"],"answer":0,"why":"If you aren't on voice you're a second-class citizen; no mic is fine if you listen."},{"q":"How are ranks earned?","choices":["Participation: show up, attend events, and excel at assigned tasks","Seniority alone","Buying ships","Asking an officer"],"answer":0,"why":"Ranks are earned through participation."},{"q":"Which rank makes a member eligible for a squadron?","choices":["Prospect IV, and then leadership selects","Prospect I, automatically","Any rank, by application only","Officer rank"],"answer":0,"why":"Eligibility isn't selection; leadership selects."},{"q":"How does someone join an elite unit like ALPHA SQUADRON or SHELLBACK?","choices":["Earned by performance","By applying","By paying dues","By org seniority"],"answer":0,"why":"Elite units are never applied for."},{"q":"What does G00N SQUAD membership require?","choices":["Flight School, Ground School, and Officer School","Any one school","A ship purchase","Six months in PERMAFLEET"],"answer":0,"why":"All three schools; anyone may nominate, and leadership selects."},{"q":"How are selection disciplines scored?","choices":["1 to 5, decided by the officer group","Pass or fail by one officer","By kill count","By member vote"],"answer":0,"why":"Modeled on Delta selection, but we tell you the disciplines."},{"q":"What does PERMAFLEET do when it sees a medical beacon?","choices":["Takes it","Ignores it unless paid","Reports it","Waits for an officer"],"answer":0,"why":"The 24/7 QRF answers."},{"q":"What should an officer do for new players?","choices":["Be active and vocal in helping them","Leave them to the wiki","Only help org members","Wait for them to ask in DMs"],"answer":0,"why":"We bring people in by helping them learn the game."},{"q":"Who can nominate a candidate for G00N SQUAD?","choices":["Any existing member","Only officers","Only the candidate","Nobody"],"answer":0,"why":"Any member can nominate; leadership selects."},{"q":"When group operations run, what does \"on the bus\" mean?","choices":["Helping the team","Riding in a transport","Waiting for orders in voice","Off duty"],"answer":0,"why":"There's no in-between: participate."},{"q":"Taking command of PERMAFLEET, what comes first?","choices":["One active objective","A spawn point","A comms check","A head count"],"answer":0,"why":"Then comms doctrine, AO, spawn, move together, and lead with your voice."},{"q":"What is an AO?","choices":["Area of Operations, a specific planetary body","An alliance order","An away objective","Officer-only chat"],"answer":0,"why":"For example \"Crusader, Yela, OM1\"."},{"q":"How many extra missions should a commander run at a time?","choices":["No more than two","As many as possible","None","Five"],"answer":0,"why":"Always one primary mission shared with the party."},{"q":"Before fleet movements, how do you clear the radio?","choices":["Call CHECK CHECK CHECK","Mute everyone","Say over","Post in text"],"answer":0,"why":"Confirm all ready before moving."},{"q":"You're ending your session while in command. What do you do?","choices":["Transfer command with a clear assignment of duty, ideally with an AAR","Log off","Disband the party","Hand it to whoever speaks first"],"answer":0,"why":"HQ must be online at all times."},{"q":"Who calls targets and directs fire for the fleet?","choices":["The flight lead","Every pilot","The ground lead","The medic"],"answer":0,"why":"The ground lead does the same for the away team."},{"q":"What is Recon's mission?","choices":["Victory through information dominance, not combat","Getting first kills","Looting first","Escorting cargo"],"answer":0,"why":"Recon is a mindset, not a loadout."},{"q":"A recon cell is compromised. What happens?","choices":["The lead calls Phase Echo: disengage, no loot","Fight it out","Call the fleet in","Loot and leave"],"answer":0,"why":"Recon lives to report again."},{"q":"What is the recon report format?","choices":["Hostiles, armor, location, movement, awareness","Name, rank, ship","Distance, then guess","Whatever is seen first"],"answer":0,"why":"\"X hostiles, armor type, location, movement, awareness.\""},{"q":"How is a failed op handled?","choices":["Reviewed, not punished, unless discipline was broken","Removal from the unit","Public callout","Ignored"],"answer":0,"why":"The after-action review is mandatory."},{"q":"How are recon promotions decided?","choices":["By command consensus, on merit","By time served","By popularity","By application"],"answer":0,"why":"Earned, not time-based."},{"q":"What do you post after a good fight?","choices":["gf","Nothing","Your kill count","A clip"],"answer":0,"why":"Don't showboat; pride is beneath us."}]}];
+      var seen = window.IntersectionObserver ? new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) { if (e.isIntersecting) e.target.classList.add('seen'); });
+      }, { threshold: 0.2 }) : null;
+      document.querySelectorAll('.qual-lesson').forEach(function (el) { if (seen) seen.observe(el); else el.classList.add('seen'); });
+      window.addEventListener('scroll', function () {
+        document.querySelectorAll('.qual-progress > span').forEach(function (bar) {
+          var page = bar.parentNode.parentNode;
+          if (page.offsetParent === null) return;
+          var max = page.offsetHeight - window.innerHeight;
+          var pct = max > 0 ? Math.min(1, Math.max(0, (window.scrollY - page.offsetTop) / max)) : 1;
+          bar.style.width = (pct * 100) + '%';
+        });
+      }, { passive: true });
+      function shuffle (list) {
+        var a = list.slice();
+        for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+        return a;
+      }
+      function esc (s) { var d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+      var ENDPOINT = '/services/qualifications';
+      var signedIn = false;
+      function testOf (form) { return TESTS.filter(function (t) { return t.id === form.getAttribute('data-test'); })[0]; }
+      function render (form, questions, grade, note) {
+        form.classList.remove('qual-graded');
+        form.innerHTML = (note ? '<p class="operations-intro">' + note + '</p>' : '') + questions.map(function (q, n) {
+          return '<fieldset class="qual-question"><legend><strong>' + (n + 1) + '.</strong> ' + esc(q.q) + '</legend>' +
+            q.choices.map(function (choice, k) {
+              return '<label><input type="radio" name="q' + n + '" value="' + k + '"> ' + esc(choice) + '</label>';
+            }).join('') + '<p class="qual-why"></p></fieldset>';
+        }).join('') + '<div class="qual-result" hidden></div><p style="text-align:center"><button class="goon-button" type="submit">Grade my test</button> <button class="goon-button qual-retake" type="button">New questions</button></p>';
+        form.querySelector('.qual-retake').onclick = function () { build(form); window.scrollTo(0, form.offsetTop - 80); };
+        form.onsubmit = function (event) {
+          event.preventDefault();
+          var sets = form.querySelectorAll('.qual-question');
+          var picked = [];
+          sets.forEach(function (set) { var c = set.querySelector('input:checked'); picked.push(c ? Number(c.value) : -1); });
+          var button = form.querySelector('button[type=submit]');
+          button.disabled = true;
+          Promise.resolve(grade(picked)).then(function (graded) {
+            sets.forEach(function (set, n) {
+              var mark = graded.marks[n];
+              set.querySelectorAll('label').forEach(function (l, k) {
+                l.classList.toggle('picked', k === picked[n]);
+                l.classList.toggle('answer', k === mark.answer);
+              });
+              set.classList.toggle('right', mark.right);
+              set.classList.toggle('wrong', !mark.right);
+              set.querySelector('.qual-why').textContent = mark.why || '';
+            });
+            form.classList.add('qual-graded');
+            var result = form.querySelector('.qual-result');
+            result.hidden = false;
+            result.textContent = graded.right + ' / ' + graded.total + (graded.passed ? ' — Passed. Leadership still selects; keep showing up.' : ' — Not yet. Review the lessons and try new questions.') +
+              (graded.recorded ? ' Recorded on your profile.' : '');
+            button.hidden = true;
+          }).catch(function (error) {
+            button.disabled = false;
+            var result = form.querySelector('.qual-result');
+            result.hidden = false;
+            result.textContent = (error && error.message) || 'Could not grade that. Try again.';
+          });
+        };
+      }
+      function practice (form, test) {
+        var questions = shuffle(test.questions).slice(0, Math.min(test.count, test.questions.length)).map(function (q) {
+          var order = shuffle(q.choices.map(function (_, i) { return i; }));
+          return { q: q.q, choices: order.map(function (i) { return q.choices[i]; }), answer: order.indexOf(q.answer), why: q.why };
+        });
+        render(form, questions, function (picked) {
+          var marks = questions.map(function (q, n) { return { right: picked[n] === q.answer, answer: q.answer, why: q.why }; });
+          var right = marks.filter(function (m) { return m.right; }).length;
+          return { marks: marks, right: right, total: marks.length, passed: right >= Math.ceil(test.pass * marks.length) };
+        }, 'Practice run: <a href="/sessions">sign in</a> to have your result recorded. On Discord, run <code>/qualify</code>.');
+      }
+      function recorded (form, test) {
+        form.innerHTML = '<p style="text-align:center"><button class="goon-button qual-begin" type="button">Start the test</button></p><p class="operations-intro">' + Math.min(test.count, test.questions.length) + ' questions, drawn at random. Your result is recorded on your profile.</p>';
+        form.onsubmit = function (event) { event.preventDefault(); };
+        form.querySelector('.qual-begin').onclick = function () {
+          fetch(ENDPOINT + '/' + encodeURIComponent(test.id) + '/sessions', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+            .then(function (r) { return r.json().then(function (body) { if (!r.ok) throw new Error(body.error || 'Could not start'); return body; }); })
+            .then(function (session) {
+              render(form, session.questions, function (picked) {
+                return fetch(ENDPOINT + '/sessions/' + session.id, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ answers: picked }) })
+                  .then(function (r) { return r.json().then(function (body) { if (!r.ok) throw new Error(body.error || 'Could not grade'); body.recorded = true; return body; }); });
+              });
+            })
+            .catch(function () { practice(form, test); });
+        };
+      }
+      function build (form) {
+        var test = testOf(form);
+        if (!test) return;
+        if (signedIn) recorded(form, test);
+        else practice(form, test);
+      }
+      document.querySelectorAll('form.qual-test').forEach(build);
+      fetch(ENDPOINT, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (body) {
+        if (!body || !body.signedIn) return;
+        signedIn = true;
+        document.querySelectorAll('form.qual-test').forEach(build);
+      }).catch(function () {});
+    })();
+    </script>
+    <script src="/scripts/tournament-bracket.js?v=806381e6ee03" defer></script>
+    <script src="/scripts/tournaments.js?v=6b218cc2c9c2" defer></script>
+    <script src="/scripts/leagues.js?v=ddc6e7e6913e" defer></script>
     <script src="/scripts/clip-library.js?v=e6a93bf80323" defer></script>
-    <script src="/scripts/clip-timeline-editor.js?v=9194b94cdfd6" defer></script>
+    <script src="/scripts/clip-timeline-editor.js?v=f17f716eaaf9" defer></script>
     <script type="text/javascript">
       (function () {
         var base = "/clips";
@@ -7086,8 +8107,9 @@ html[data-look=bright]{color-scheme:light}
       })();
     </script>
     <script src="/scripts/market.js?v=344ce1e3179b" defer></script>
-    <script src="/scripts/bounties.js?v=642fd52b5d74" defer></script>
+    <script src="/scripts/bounties.js?v=51bc1516441e" defer></script>
     <script src="/scripts/ships.js?v=0886c2bf943f" defer></script>
+    <script src="/scripts/videos.js?v=0cd4c202f640" defer></script>
     <script src="/scripts/discord.js?v=bde5e17f9355" defer></script>
     <script type="text/javascript">
       (function () {

@@ -20,6 +20,7 @@ const { readAnnouncement, readVod, pickVod, vodFinished } = require('../function
 const { groupSessions, clipStartMs, isStill, isAudio, DEFAULT_GAP_MS } = require('../functions/clipTimeline');
 const { normalizeSegments, buildRenderPlan, programDurationSeconds } = require('../functions/clipRenderPlan');
 const { DiscordVoiceCapture } = require('../functions/discordVoiceCapture');
+const interchange = require('../functions/clipInterchange');
 
 const BASE = '/services/clips';
 const DISCORD_API = 'https://discord.com/api/v10';
@@ -241,6 +242,8 @@ class Clips {
    * @param {Object} [settings.operations] Shared operations gateway (`@fabric/discord`); Clips
    *   joins through `operations.discord.client`, it never logs in itself.
    * @param {Function} [settings.identify] `async (req) => string|null` — the signed-in member's display name.
+   * @param {string} [settings.siteUrl] Absolute origin for media URLs in exported timelines.
+   * @param {string} [settings.videosPath] Site path of the video pages (`/videos/<project id>`).
    * @param {Function} [settings.log] `(message) => void` progress while polling and building proxies.
    * @param {Function} [settings.run] `(command, args, { onStdout }) => Promise<{ code, stdout, stderr }>`, injected for tests.
    * @param {Function} [settings.fetch] Injected for tests; defaults to global fetch.
@@ -250,6 +253,8 @@ class Clips {
     this.settings = Object.assign({
       path: './stores/clips',
       basePath: '/clips',
+      videosPath: '/videos',
+      siteUrl: null,
       discord: {},
       channels: ['/(^|[^a-z])(clips?|videos?|screenshots?)([^a-z]|$)/'],
       mediaChannels: true,
@@ -2336,8 +2341,18 @@ class Clips {
       createdBy: project.createdBy || null,
       updatedAt: project.updatedAt,
       updatedBy: project.updatedBy || null,
-      renders: (project.renders || []).length
+      renders: (project.renders || []).length,
+      videoPath: `${this._videosBase()}/${project.id}`
     };
+  }
+
+  _videosBase () {
+    return String(this.settings.videosPath || '/videos').replace(/\/+$/, '');
+  }
+
+  _absolute (pathname) {
+    const origin = String(this.settings.siteUrl || '').replace(/\/+$/, '');
+    return origin ? `${origin}${pathname}` : pathname;
   }
 
   async _playableClips () {
@@ -2370,8 +2385,176 @@ class Clips {
       notes: project.notes || '',
       segments: project.segments,
       renders,
+      exports: Object.values(interchange.FORMATS).map((spec) => ({
+        format: spec.id,
+        label: spec.label,
+        editors: spec.editors,
+        ext: spec.ext,
+        url: `${BASE}/projects/${project.id}/export?format=${spec.id}`
+      })),
       log: project.log
     });
+  }
+
+  // ------------------------------------------------------- interchange
+
+  /**
+   * The file an editor should use for a clip: the stored master, else the
+   * voice recording, else the proxy (a link clip without a master).
+   * @returns {{ file: string, ext: string, type: string }|null}
+   */
+  _mediaFile (clip) {
+    const TYPES = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', mkv: 'video/x-matroska', webm: 'video/webm', avi: 'video/x-msvideo', m4a: 'audio/mp4', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
+    const pick = (file) => {
+      const ext = path.extname(file).slice(1).toLowerCase() || 'bin';
+      return { file, ext, type: TYPES[ext] || 'application/octet-stream' };
+    };
+    if (this._hasMaster(clip)) return pick(this._masterPath(clip));
+    if (isAudio(clip)) {
+      const voice = this._mediaPath(clip.id, 'm4a');
+      return fs.existsSync(voice) ? pick(voice) : null;
+    }
+    if (!clip.proxy || clip.proxy.status !== 'ready') return null;
+    return pick(this._mediaPath(clip.id, isStill(clip) ? 'preview.jpg' : 'mp4'));
+  }
+
+  /** A public clip plus the media name and URL exported timelines use. */
+  _interchangeClip (clip) {
+    const media = this._mediaFile(clip);
+    const ext = media ? media.ext : (isAudio(clip) ? 'm4a' : isStill(clip) ? 'jpg' : 'mp4');
+    return Object.assign(this.publicClip(clip), {
+      mediaName: `goon-${clip.id}.${ext}`,
+      mediaUrl: this._absolute(`${BASE}/${clip.id}/media`)
+    });
+  }
+
+  /**
+   * A project as a timeline file for another editor.
+   * @param {string} id
+   * @param {string} format `otio` | `edl` | `xmeml` | `fcpxml`
+   * @returns {Promise<{ body: string, type: string, filename: string }>}
+   */
+  async exportProject (id, format) {
+    const project = await this.getProject(id);
+    if (!project) throw fail(404, 'No such project.');
+    const clipsById = {};
+    for (const clipId of new Set(project.segments.map((segment) => segment.clipId))) {
+      const clip = await this.getClip(clipId);
+      if (clip) clipsById[clipId] = this._interchangeClip(clip);
+    }
+    return interchange.exportProject(format, project, clipsById, {
+      fps: this.settings.renderFps,
+      width: this.settings.renderWidth,
+      height: this.settings.renderHeight,
+      projectUrl: this._absolute(`${this._videosBase()}/${project.id}`)
+    });
+  }
+
+  /**
+   * Read a timeline file from another editor into a new project, or into a
+   * new revision of an existing one.
+   * @param {Object} input `{ content, filename?, format?, name?, fps?, revision?, sessionId? }`
+   * @param {string} [by]
+   * @param {string} [projectId]
+   * @returns {Promise<{ project: Object, format: string, warnings: string[] }>}
+   */
+  async importProject (input = {}, by, projectId = null) {
+    const playable = await this._playableClips();
+    const clipsById = {};
+    for (const [id, clip] of Object.entries(playable)) clipsById[id] = this._interchangeClip(clip);
+    const parsed = interchange.importProject(input.content, clipsById, {
+      filename: input.filename,
+      format: input.format,
+      fps: input.fps || this.settings.renderFps,
+      maxStillSeconds: this.settings.maxStillSeconds
+    });
+    const imported = { format: parsed.format, filename: input.filename ? text(input.filename, LIMITS.name) : null, skipped: parsed.warnings.length };
+    let project;
+    if (projectId) {
+      project = await this.saveProject(projectId, { segments: parsed.segments, revision: input.revision, imported }, by);
+    } else {
+      const fallback = input.filename ? String(input.filename).replace(/\.[A-Za-z0-9]{1,8}$/, '') : 'Imported timeline';
+      const name = text(input.name, LIMITS.name) || text(parsed.name, LIMITS.name) || text(fallback, LIMITS.name);
+      project = await this.createProject({
+        name: name.length >= 2 ? name : 'Imported timeline',
+        sessionId: input.sessionId,
+        segments: parsed.segments,
+        imported
+      }, by);
+    }
+    return { project, format: parsed.format, warnings: parsed.warnings };
+  }
+
+  // ------------------------------------------------------- videos
+
+  /** The newest render of a project, and its newest finished one. */
+  async _projectRenders (project) {
+    const renders = [];
+    for (const id of (project.renders || []).slice(-20)) {
+      const render = await this.store.get(`/renders/${id}`);
+      if (render) renders.push(render);
+    }
+    renders.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    const latest = renders[0] || null;
+    const finished = renders.find((render) => render.status === 'complete') || null;
+    return { latest, finished };
+  }
+
+  /**
+   * Every project as a video: a draft until a render of its current
+   * revision finishes.
+   * @param {Object} project
+   */
+  async _videoCard (project) {
+    const { latest, finished } = await this._projectRenders(project);
+    const current = latest && latest.revision === project.revision ? latest : null;
+    let status = 'draft';
+    if (finished && finished.revision === project.revision) status = 'rendered';
+    else if (current && (current.status === 'queued' || current.status === 'running')) status = 'rendering';
+    let poster = null;
+    const first = project.segments.find((segment) => segment.at === undefined) || project.segments[0];
+    if (first) {
+      const clip = await this.getClip(first.clipId);
+      const pub = clip ? this.publicClip(clip) : null;
+      if (pub && pub.thumbsUrl) poster = { clipId: pub.id, url: pub.thumbsUrl, thumbs: pub.proxy.thumbs, at: first.in || 0, media: pub.media };
+    }
+    const pilots = [];
+    for (const clipId of new Set(project.segments.map((segment) => segment.clipId))) {
+      const clip = await this.getClip(clipId);
+      for (const name of clip ? (Array.isArray(clip.speakers) && clip.speakers.length ? clip.speakers.map((row) => row && row.name) : [clip.author]) : []) {
+        if (name && !pilots.includes(name)) pilots.push(text(name, LIMITS.name));
+      }
+    }
+    return Object.assign(this._projectSummary(project), {
+      status,
+      progress: status === 'rendering' ? current.progress || 0 : null,
+      video: finished ? this._publicRender(finished) : null,
+      poster,
+      pilots: pilots.slice(0, 12),
+      editPath: `${String(this.settings.basePath).replace(/\/+$/, '')}/projects/${project.id}`
+    });
+  }
+
+  async listVideos () {
+    const out = [];
+    for (const id of await this._list('projects')) {
+      const project = await this.getProject(id);
+      if (project) out.push(await this._videoCard(project));
+    }
+    return out.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  }
+
+  /** One video: the card, the program, and the clips it plays (for the draft preview). */
+  async getVideo (id) {
+    const project = await this.getProject(id);
+    if (!project) return null;
+    const clips = {};
+    for (const clipId of new Set(project.segments.map((segment) => segment.clipId))) {
+      const clip = await this.getClip(clipId);
+      if (clip) clips[clipId] = this.publicClip(clip);
+    }
+    // The card's summary counts segments; the program itself wins here.
+    return Object.assign(await this._videoCard(project), await this.publicProject(project), { clips });
   }
 
   /**
@@ -2442,7 +2625,7 @@ class Clips {
         updatedAt: now,
         updatedBy: by || null,
         renders: [],
-        log: [Object.assign({ at: now, type: 'create', revision: 1, segments: segments.length }, by ? { by } : {})]
+        log: [Object.assign({ at: now, type: input.imported ? 'import' : 'create', revision: 1, segments: segments.length }, input.imported ? { imported: input.imported } : {}, by ? { by } : {})]
       };
       await this.store.set(`/projects/${id}`, project);
       await this._append('projects', id);
@@ -2495,7 +2678,7 @@ class Clips {
       project.revision += 1;
       project.updatedAt = now;
       project.updatedBy = by || null;
-      project.log.push(Object.assign({ at: now, type: 'save', revision: project.revision, changed, segments: project.segments.length }, by ? { by } : {}));
+      project.log.push(Object.assign({ at: now, type: input.imported ? 'import' : 'save', revision: project.revision, changed, segments: project.segments.length }, input.imported ? { imported: input.imported } : {}, by ? { by } : {}));
       await this.store.set(`/projects/${id}`, project);
       return this.publicProject(project);
     });
@@ -2507,9 +2690,11 @@ class Clips {
    * @returns {Promise<Object|null>}
    */
   async page (pathname) {
-    const base = `${String(this.settings.basePath).replace(/\/+$/, '')}/projects/`.toLowerCase();
     const clean = String(pathname || '').replace(/\/+$/, '');
-    if (clean.toLowerCase().indexOf(base) !== 0) return null;
+    const lower = clean.toLowerCase();
+    const bases = [`${String(this.settings.basePath).replace(/\/+$/, '')}/projects/`, `${this._videosBase()}/`].map((base) => base.toLowerCase());
+    const base = bases.find((prefix) => lower.indexOf(prefix) === 0);
+    if (!base) return null;
     const project = await this.getProject(clean.slice(base.length));
     if (!project) return null;
     const summary = this._projectSummary(project);
@@ -2682,6 +2867,46 @@ class Clips {
   // ---------------------------------------------------------------- HTTP
 
   /**
+   * A timeline upload: the raw file as the request body (any type but JSON,
+   * which the site's parser caps far below a timeline), with `filename`,
+   * `name`, `format`, `fps`, and `revision` in the query; or a small JSON
+   * `{ content, ... }`.
+   * @private
+   */
+  async _importBody (req) {
+    const query = new URL(req.originalUrl || req.url, 'http://localhost').searchParams;
+    const fromQuery = {
+      filename: query.get('filename') || undefined,
+      name: query.get('name') || undefined,
+      format: query.get('format') || undefined,
+      fps: query.get('fps') ? Number(query.get('fps')) : undefined,
+      revision: query.get('revision') ? Number(query.get('revision')) : undefined,
+      sessionId: query.get('session') || undefined
+    };
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    if (typeof body.content === 'string') {
+      return Object.assign({}, fromQuery, Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined && value !== null)));
+    }
+    if (typeof req.on !== 'function' || req.readableEnded) throw fail(400, 'Send the timeline file as the request body.');
+    const chunks = [];
+    let size = 0;
+    await new Promise((resolve, reject) => {
+      req.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > interchange.MAX_IMPORT_BYTES) {
+          reject(fail(413, 'Timeline files can be at most 2 MB.'));
+          req.destroy();
+          return;
+        }
+        chunks.push(chunk);
+      });
+      req.on('end', resolve);
+      req.on('error', reject);
+    });
+    return Object.assign(fromQuery, { content: Buffer.concat(chunks).toString('utf8') });
+  }
+
+  /**
    * Stream a file with HTTP Range support (video seeking).
    * @private
    */
@@ -2732,6 +2957,31 @@ class Clips {
       this._refreshInBackground({ throttle: true });
       return [202, { refreshing: true }];
     }
+    if (first === 'videos') {
+      if (parts.length === 1 && read) return [200, { videos: await this.listVideos() }];
+      if (parts.length === 2 && read) {
+        const video = await this.getVideo(second);
+        if (!video) throw fail(404, 'No such video.');
+        return [200, video];
+      }
+      throw fail(parts.length > 2 ? 404 : 405, parts.length > 2 ? 'Not found' : 'Method not allowed');
+    }
+    if (first === 'projects' && parts.length === 2 && second === 'import') {
+      if (method !== 'POST') throw fail(405, 'Method not allowed');
+      const result = await this.importProject(await this._importBody(req), by);
+      return [201, result];
+    }
+    if (first === 'projects' && parts.length === 3 && (third === 'import' || third === 'export')) {
+      if (third === 'export') {
+        if (!read) throw fail(405, 'Method not allowed');
+        const format = new URL(req.originalUrl || req.url, 'http://localhost').searchParams.get('format') || 'otio';
+        const file = await this.exportProject(second, format);
+        return { body: file.body, type: file.type, headers: { 'Content-Disposition': `attachment; filename="${file.filename}"`, 'Cache-Control': 'no-store' } };
+      }
+      if (method !== 'POST') throw fail(405, 'Method not allowed');
+      if (!await this.getProject(second)) throw fail(404, 'No such project.');
+      return [200, await this.importProject(await this._importBody(req), by, second)];
+    }
     if (first === 'projects') {
       if (parts.length === 1) {
         if (read) return [200, { projects: await this.listProjects() }];
@@ -2773,6 +3023,11 @@ class Clips {
       if (read) return [200, this.publicClip(clip)];
       if (method === 'PATCH') return [200, await this.setOverride(first, body, by)];
     }
+    if (parts.length === 2 && read && second === 'media') {
+      const media = this._mediaFile(clip);
+      if (!media) throw fail(404, 'This clip has no media on this server yet.');
+      return { file: media.file, type: media.type, headers: { 'Content-Disposition': `attachment; filename="goon-${clip.id}.${media.ext}"` } };
+    }
     if (parts.length === 2 && read && (second === 'proxy' || second === 'thumbs')) {
       if (!clip.proxy || clip.proxy.status !== 'ready') throw fail(404, 'This clip has no proxy yet.');
       if (second === 'thumbs') return { file: this._mediaPath(clip.id, 'jpg'), type: 'image/jpeg' };
@@ -2812,6 +3067,12 @@ class Clips {
         return this._route(req, res, method, parts, by || null);
       }).then((result) => {
         if (Array.isArray(result)) return sendJson(res, result[0], result[1]);
+        if (typeof result.body === 'string') {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', result.type);
+          for (const [name, value] of Object.entries(result.headers || {})) res.setHeader(name, value);
+          return res.end(result.body);
+        }
         return this._sendFile(req, res, result.file, result.type, result.headers);
       }).catch((error) => {
         if (res.headersSent) return res.destroy();

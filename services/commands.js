@@ -23,6 +23,8 @@ const ACTION_ROW = 1;
 const BUTTON_COMPONENT = 2;
 const BUTTON_STYLE = { primary: 1, secondary: 2, success: 3, danger: 4, link: 5 };
 const BUTTON = /^1v1:(confirm|decline):([0-9a-f]{12})$/;
+const QUAL_BUTTON = /^qual:([0-9a-f]{16}):(\d{1,2}):(\d)$/;
+const QUAL_LETTERS = ['A', 'B', 'C', 'D', 'E'];
 /**
  * A campaign card button. Send is `campaign:send:<id>:<preview>`, schedule is
  * `campaign:schedule:<id>:<unix>:<preview>`, cancel is `campaign:cancel:<id>`.
@@ -342,6 +344,26 @@ const DEFINITIONS = [
     ]
   },
   {
+    name: 'qualify',
+    description: 'Take a PERMAFLEET qualification test: infantry, dogfighting, or leadership.',
+    type: CHAT_INPUT,
+    contexts: [GUILD_CONTEXT, BOT_DM_CONTEXT],
+    integration_types: [GUILD_INSTALL],
+    // Choices are the tests running right now (`Commands#definitions`).
+    options: [{ type: OPTION.string, name: 'test', description: 'Which test', required: true }]
+  },
+  {
+    name: 'lookup',
+    description: 'A member’s qualifications and RSI profile.',
+    type: CHAT_INPUT,
+    contexts: [GUILD_CONTEXT, BOT_DM_CONTEXT],
+    integration_types: [GUILD_INSTALL],
+    options: [
+      { type: OPTION.user, name: 'user', description: 'Who (default: you)' },
+      { type: OPTION.string, name: 'handle', description: 'Or their RSI handle', max_length: 60 }
+    ]
+  },
+  {
     name: 'help',
     description: 'What each goon.vc command does.',
     type: CHAT_INPUT,
@@ -373,6 +395,8 @@ const HELP = {
   rsi: (commands) => `You prove the handle is yours by putting a short code in your RSI bio for a minute. <${commands._url(commands.settings.rsiPath)}>`,
   hangar: (commands) => `Export your pledges with the Hangar Export add-on for Firefox, then import the .json file. Only fleet totals are public, never who owns what: <${commands._url(commands.settings.rsiPath)}>`,
   clips: (commands) => `Needs Mute Members. The bot joins only when asked, records only people who press Record me (you are included when you start it), and only records talk — not Go Live video or game audio. Clips: <${commands._url(commands.settings.clipsPath)}>`,
+  qualify: (commands) => `Ten questions drawn at random from what our officers teach, one at a time, privately. Your best result is kept on your profile. Read the lessons first: <${commands._url('/lessons')}>`,
+  lookup: () => 'Shows the qualifications someone has passed and the RSI handles they’ve proven. Ships stay private: only you see your own hangar.',
   agent: () => 'One question to the goon.vc agent on sensemaker.io. The answer is posted here. The bot does not answer anything else.',
   goon: () => 'For members who can manage the server. The PERMAFLEET channel and rank commands are for the org’s officers on record, and campaigns, check-ins, welcome DMs, and hangar refresh show every recipient before anything is sent.'
 };
@@ -603,6 +627,7 @@ class Commands {
       schedule: null,
       clips: null,
       agent: null,
+      qualifications: null,
       league: OPEN_LEAGUE_ID,
       siteUrl: 'https://goon.vc',
       idlerpgPath: '/services/idlerpg',
@@ -669,6 +694,13 @@ class Commands {
       if (definition.name === 'clips') return this._clips() ? definition : null;
       if (definition.name === 'agent') return this._agent() ? definition : null;
       if (definition.name === 'rsi') return this._members() ? definition : null;
+      if (definition.name === 'qualify') {
+        const qualifications = this._qualifications();
+        if (!qualifications) return null;
+        const choices = qualifications.list().map((test) => ({ name: test.unit ? `${test.name} (${test.unit})` : test.name, value: test.id }));
+        return Object.assign({}, definition, { options: definition.options.map((option) => Object.assign({}, option, { choices })) });
+      }
+      if (definition.name === 'lookup') return this._qualifications() && this._members() ? definition : null;
       if (definition.name === 'hangar') {
         if (!this.settings.hangar || !this._members()) return null;
         return Object.assign({}, definition, { options: definition.options.filter((option) => option.name !== 'guide' || scripts) });
@@ -761,11 +793,12 @@ class Commands {
     const schedVote = isSelect ? SCHED_VOTE.exec(String(interaction.customId || '')) : null;
     const schedButton = isButton ? SCHED_BUTTON.exec(String(interaction.customId || '')) : null;
     const clipsConsent = isButton ? CLIPS_CONSENT.exec(String(interaction.customId || '')) : null;
+    const qualButton = isButton ? QUAL_BUTTON.exec(String(interaction.customId || '')) : null;
     const command = typeof interaction.isChatInputCommand === 'function' && interaction.isChatInputCommand() &&
       COMMAND_NAMES.includes(interaction.commandName) ? interaction.commandName : null;
     // A select menu this service doesn't own (a DM script) is left for Doorman.
     if (isSelect && !schedVote) return;
-    if (!button && !campaignButton && !switchButton && !marketButton && !schedVote && !schedButton && !clipsConsent && !command) return;
+    if (!button && !campaignButton && !switchButton && !marketButton && !schedVote && !schedButton && !clipsConsent && !qualButton && !command) return;
     let out;
     // Campaign, check-in, welcome, and schedule buttons read from Discord or post an event, which can outlast the 3 s reply window.
     let updating = false;
@@ -780,6 +813,13 @@ class Commands {
         out = await this.schedulePick(interaction, schedButton[1], schedButton[2], schedButton[3] || null);
       // `/help` runs anywhere and reads nothing about the caller.
       } else if (command === 'help') out = this.help(interaction);
+      // `/qualify` and `/lookup` run in servers and the bot's DMs, and link nothing.
+      else if (command === 'qualify') out = await this.qualify(interaction);
+      else if (qualButton) out = await this.qualifyAnswer(interaction, qualButton[1], Number(qualButton[2]), Number(qualButton[3]));
+      else if (command === 'lookup') {
+        if (typeof interaction.deferReply === 'function') await interaction.deferReply({ flags: EPHEMERAL });
+        out = await this.lookup(interaction);
+      }
       else if (command === 'agent') {
         // The agent can outlast the 3 s reply window. The answer is posted in the channel.
         if (typeof interaction.deferReply === 'function' && !interaction.deferred) await interaction.deferReply();
@@ -851,7 +891,7 @@ class Commands {
         else out = await this.duel(interaction, memberId);
       }
     } catch (error) {
-      const where = command || (schedButton || schedVote ? 'schedule' : campaignButton ? 'goon campaign card' : switchButton ? `goon ${switchButton[1]} card` : marketButton ? 'market buy button' : '1v1 card');
+      const where = command || (qualButton ? 'qualify button' : null) || (schedButton || schedVote ? 'schedule' : campaignButton ? 'goon campaign card' : switchButton ? `goon ${switchButton[1]} card` : marketButton ? 'market buy button' : '1v1 card');
       if (!error || !error.status || error.status >= 500) this.emit('error', `commands /${where}`, errorMessage(error));
       out = this._private(error && error.status && error.status < 500 ? errorMessage(error) : 'Something went wrong; try again in a moment.');
     }
@@ -1478,6 +1518,135 @@ class Commands {
 
   _url (path) {
     return `${String(this.settings.siteUrl).replace(/\/+$/, '')}${path}`;
+  }
+
+  _qualifications () {
+    const qualifications = typeof this.settings.qualifications === 'function' ? this.settings.qualifications() : this.settings.qualifications;
+    return qualifications && typeof qualifications.begin === 'function' ? qualifications : null;
+  }
+
+  /** Who takes a test: the member who already holds this Discord account, else the account itself. */
+  async _taker (user) {
+    const member = await this._knownMember(user);
+    return member ? member.id : `${DISCORD_MEMBER}${user.id}`;
+  }
+
+  _questionCard (session, index, note) {
+    const question = session.questions[index];
+    const total = session.questions.length;
+    const lines = [
+      note || null,
+      `**${escapeMarkdown(this._qualifications().test(session.test).name)} qualification** · question ${index + 1} of ${total}`,
+      '',
+      `**${escapeMarkdown(question.q)}**`,
+      ...question.choices.map((choice, k) => `**${QUAL_LETTERS[k]}.** ${escapeMarkdown(choice)}`)
+    ].filter((line) => line !== null);
+    return {
+      content: lines.join('\n'),
+      flags: EPHEMERAL,
+      components: [{
+        type: ACTION_ROW,
+        components: question.choices.map((_, k) => ({ type: BUTTON_COMPONENT, style: BUTTON_STYLE.secondary, label: QUAL_LETTERS[k], custom_id: `qual:${session.id}:${index}:${k}` }))
+      }]
+    };
+  }
+
+  /**
+   * `/qualify test`: a private test, one question per message update.
+   * @param {Object} interaction
+   * @returns {Promise<Object>} reply
+   */
+  async qualify (interaction) {
+    const qualifications = this._qualifications();
+    if (!qualifications) return this._private('Qualifications are not running right now.');
+    const testId = interaction.options.getString('test');
+    const started = qualifications.begin(testId, await this._taker(interaction.user));
+    const session = qualifications.sessions.get(started.id);
+    return this._questionCard(session, 0, `You have 30 minutes. Questions are drawn at random from <${this._url('/lessons')}>.`);
+  }
+
+  /** A press on a `/qualify` answer button. */
+  async qualifyAnswer (interaction, sessionId, index, choice) {
+    const qualifications = this._qualifications();
+    if (!qualifications) return { update: { content: 'Qualifications are not running right now.', components: [] } };
+    const taker = await this._taker(interaction.user);
+    const session = qualifications.sessions.get(sessionId);
+    // A double press on the same question is ignored rather than counted for the next one.
+    if (session && session.taker === taker && session.answers.length !== index) {
+      return { update: this._questionCard(session, session.answers.length) };
+    }
+    const step = await qualifications.answerOne(sessionId, taker, choice);
+    if (!step.done) {
+      const previous = step.session.questions[index];
+      const mark = previous.answer === choice ? '✅ Correct.' : `❌ It was **${QUAL_LETTERS[previous.answer]}**: ${escapeMarkdown(previous.choices[previous.answer])}`;
+      return { update: this._questionCard(step.session, step.index, mark) };
+    }
+    const result = step.result;
+    const misses = step.session.questions.map((question, n) => ({ question, mark: result.marks[n], n }))
+      .filter(({ mark }) => !mark.right)
+      .map(({ question, mark, n }) => `**${n + 1}.** ${escapeMarkdown(question.q)} → ${escapeMarkdown(question.choices[mark.answer])}${mark.why ? ` · ${escapeMarkdown(mark.why)}` : ''}`);
+    const head = `**${escapeMarkdown(result.name)} qualification: ${result.right} / ${result.total}.** ${result.passed
+      ? 'Passed. It’s on your record; leadership still selects, so keep showing up.'
+      : 'Not yet. Review the lessons and try again with new questions.'}`;
+    const known = await this._knownMember(interaction.user);
+    const tail = known ? '' : `\nSign in on goon.vc with Discord to see it on your profile: <${this._url('/sessions')}>`;
+    return { update: { content: this._fit(head, misses.length ? ['', 'Missed:', ...misses] : [], `\n${this._url('/lessons')}${tail}`), components: [] } };
+  }
+
+  /**
+   * `/lookup [user] [handle]`: qualifications and proven RSI handles. Ships only for the caller.
+   * @param {Object} interaction
+   * @returns {Promise<Object>} reply
+   */
+  async lookup (interaction) {
+    const qualifications = this._qualifications();
+    const members = this._members();
+    if (!qualifications || !members) return this._private('Lookups are not running right now.');
+    const handle = interaction.options.getString('handle');
+    const user = interaction.options.getUser('user') || (handle ? null : interaction.user);
+    let member = null;
+    let label;
+    let key = null;
+    if (user) {
+      if (user.bot) return this._private('Bots don’t take tests.');
+      member = await this._knownMember(user);
+      key = `${DISCORD_MEMBER}${user.id}`;
+      const guildMember = typeof interaction.options.getMember === 'function' ? interaction.options.getMember('user') : null;
+      label = (member && member.displayName) || displayName(guildMember || (user.id === interaction.user.id ? interaction.member : null), user);
+    } else {
+      const wanted = String(handle).trim().replace(/^@/, '');
+      member = await members.memberFor(`rsi:${wanted}`).catch(() => null);
+      if (!member) return this._private(`Nobody here has proven the RSI handle **${escapeMarkdown(wanted)}** yet.`);
+      label = member.displayName || wanted;
+    }
+    const results = member ? await qualifications.results(member) : await qualifications.results(key);
+    const day = (at) => (at ? String(at).slice(0, 10) : '');
+    const lines = [`**${escapeMarkdown(label || 'Unknown')}**`];
+    const rsi = ((member && member.accounts) || []).filter((account) => account.platform === 'rsi');
+    if (rsi.length) {
+      lines.push('', '**RSI**');
+      for (const account of rsi) {
+        const profile = account.profile || {};
+        const org = profile.mainOrgName ? ` · ${escapeMarkdown(profile.mainOrgName)}${profile.mainOrgSid ? ` [${escapeMarkdown(profile.mainOrgSid)}]` : ''}` : '';
+        const record = profile.citizenRecord ? ` · citizen ${escapeMarkdown(String(profile.citizenRecord))}` : '';
+        lines.push(`[${escapeMarkdown(account.id)}](<https://robertsspaceindustries.com/en/citizens/${encodeURIComponent(account.id)}>)${profile.displayName && profile.displayName !== account.id ? ` (${escapeMarkdown(profile.displayName)})` : ''}${org}${record}`);
+      }
+    } else lines.push('', 'No RSI handle proven on goon.vc.');
+    lines.push('', '**Qualifications**');
+    const all = qualifications.list();
+    for (const test of all) {
+      const result = results.find((entry) => entry.id === test.id);
+      if (!result) lines.push(`⬜ ${escapeMarkdown(test.name)}: not taken`);
+      else if (result.passed) lines.push(`✅ ${escapeMarkdown(test.name)}: passed ${day(result.passedAt)} · best ${result.best}/${result.total}`);
+      else lines.push(`❌ ${escapeMarkdown(test.name)}: best ${result.best}/${result.total} in ${result.attempts} ${result.attempts === 1 ? 'try' : 'tries'}`);
+    }
+    const self = user && user.id === interaction.user.id;
+    if (self && member && this.settings.hangar && typeof this.settings.hangar.status === 'function') {
+      const status = await this.settings.hangar.status(member.id).catch(() => null);
+      lines.push('', status ? `**Hangar** (only you see this): ${status.ships} ships, synced ${day(status.importedAt)}` : '**Hangar** (only you see this): not synced. `/hangar guide` walks you through it.');
+    }
+    if (self && !rsi.length) lines.push('', 'Prove your RSI handle with `/rsi claim`.');
+    return this._private(lines.join('\n'));
   }
 
   _members () {

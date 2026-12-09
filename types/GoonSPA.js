@@ -26,11 +26,13 @@ const RedArmyPage = require('../components/RedArmyPage');
 const Resources = require('../components/Resources');
 const SquadronApplication = require('../components/SquadronApplication');
 const DrillsPage = require('../components/DrillsPage');
+const QualificationsPage = require('../components/QualificationsPage');
 const ToolsPage = require('../components/ToolsPage');
 const TournamentsPage = require('../components/TournamentsPage');
 const LeaguesPage = require('../components/LeaguesPage');
 const DuelLeaderboard = require('../components/DuelLeaderboard');
 const ClipsPage = require('../components/ClipsPage');
+const VideosPage = require('../components/VideosPage');
 const MarketPage = require('../components/MarketPage');
 const BountiesPage = require('../components/BountiesPage');
 const ShipsPage = require('../components/ShipsPage');
@@ -150,8 +152,35 @@ const DEFAULTS = {
     html: path.join(__dirname, '../components/tools/navigator.html'),
     css: path.join(__dirname, '../components/tools/navigator.css'),
     script: '/tool-scripts/navigator.js'
+  }, {
+    id: 'headhunters-rep-ledger',
+    name: 'Headhunters Rep Ledger',
+    tagline: 'Every Headhunters contract by rank, rep, and timer, and the fastest way to Sr. Contractor from where you are.',
+    summary: 'Built by Kersa. Star Citizen Wiki data for 4.10.1; the Small Supply runs are unverified.',
+    openLabel: 'Open the ledger',
+    html: path.join(__dirname, '../components/tools/headhunters-rep-ledger.html'),
+    css: path.join(__dirname, '../components/tools/headhunters-rep-ledger.css'),
+    script: '/tool-scripts/headhunters-rep-ledger.js'
+  }, {
+    id: 'permafleet-org-chart',
+    name: 'PERMAFLEET Org Chart',
+    tagline: 'Build out your squads on the chain of command, from Greenback to the elite units.',
+    summary: 'Built by Kersa for PERMAFLEET officers. The roster stays in your browser; export it as JSON to back it up or share it.',
+    openLabel: 'Open the chart',
+    html: path.join(__dirname, '../components/tools/permafleet-org-chart.html'),
+    css: path.join(__dirname, '../components/tools/permafleet-org-chart.css'),
+    script: '/tool-scripts/permafleet-org-chart.js'
   }],
   // Flight-training drills: /drills index + one page per drill hosting its Web Component.
+  // Staged: /lessons guide + /qualifications tests (contracts/qualifications.json).
+  lessonsPath: '/lessons',
+  lessonsHeading: 'LESSONS',
+  lessonsIntro: 'How PERMAFLEET flies, fights, and leads, in the words of our officers. Scroll through, then take a test.',
+  lessonsDocumentTitle: 'LESSONS — GOON SQUAD',
+  qualificationsPath: '/qualifications',
+  qualificationsHeading: 'QUALIFICATIONS',
+  qualificationsIntro: 'Infantry, dogfighting, and leadership tests drawn from our doctrine. Questions are randomized every time.',
+  qualificationsDocumentTitle: 'QUALIFICATIONS — GOON SQUAD',
   drillsPath: '/drills',
   drillsHeading: 'DRILLS',
   drillsIntro: 'Interactive flight-training drills. Run them on a second screen while you fly.',
@@ -184,6 +213,11 @@ const DEFAULTS = {
   clipsDocumentTitle: 'CLIPS — GOON SQUAD',
   clipsTimelineDocumentTitle: 'CLIP TIMELINE — GOON SQUAD',
   clipsTimelineDescription: 'One recording session from our Discord clips, every pilot on their own track, lined up by when it happened.',
+  // Videos: /videos and /videos/<project id>, every Clips project as a video (draft until rendered).
+  videosPath: '/videos',
+  videosHeading: 'VIDEOS',
+  videosIntro: 'Every film cut from our Discord clips. A project is a draft until it is rendered; drafts play here at preview quality. Take any of them into DaVinci Resolve, Premiere Pro, or Final Cut Pro, and bring your cut back.',
+  videosDocumentTitle: 'VIDEOS — GOON SQUAD',
   // Market: /services/market catalog, listings, sellers, orders, and /mine (services/market.js),
   // mirrored both ways with the Market forum on the G00N SQUAD Discord.
   marketPath: '/services/market',
@@ -227,6 +261,20 @@ const DEFAULTS = {
   gooncitizenDownloads: [],
   // Written by `npm run build:downloads`.
   gooncitizenManifest: path.join(__dirname, '../assets/downloads/gooncitizen/index.json'),
+  // The Passport browser extension: ZIP + CRX written by `npm run build:downloads -- passport`.
+  passportPath: '/resources/passport',
+  passportTagline: 'Sign in with your own key.',
+  passportSummary: 'A browser extension that holds your Fabric identity and signs you in to goon.vc and other Fabric sites. No password, and no account with anyone else.',
+  passportDocumentTitle: 'Fabric Passport — GOON SQUAD',
+  passportImage: '/resources/passport.png',
+  // The id Chrome gives the signed CRX (from the extension's packing key).
+  passportExtensionId: 'mpmnhofkfijhfjpjkdkmbndmpnkpaoem',
+  // Overrides the manifest: [{ platform: 'zip' | 'crx', label, href, version?, size?, sha256?, builtAt? }].
+  passportDownloads: [],
+  passportManifest: path.join(__dirname, '../assets/downloads/passport/index.json'),
+  // The highlight above the resources cards ({ eyebrow?, name, path, tagline?,
+  // summary?, image?, openLabel?, links? }). null highlights Passport; false shows none.
+  resourcesHero: null,
   permafleetPath: '/operations/PERMAFLEET',
   permafleetHeading: 'PERMAFLEET',
   permafleetTagline: 'We’re always online.',
@@ -340,6 +388,7 @@ class GoonSPA extends FabricSPA {
       TournamentBracket,
       ClipLibrary,
       ClipTimelineEditor,
+      VideosPage,
       MembersPage,
       AdminPage,
       CampaignsPage,
@@ -362,6 +411,19 @@ class GoonSPA extends FabricSPA {
    * Link-preview metadata for every route the SPA renders.
    * @returns {Array<{ path: string, title: string, description: string, image: string|null, imageAlt: string, largeImage: boolean }>}
    */
+  _qualificationsProps () {
+    return {
+      lessonsPath: this._site('lessonsPath'),
+      lessonsHeading: this._site('lessonsHeading'),
+      lessonsIntro: this._site('lessonsIntro'),
+      lessonsTitle: this._site('lessonsDocumentTitle'),
+      basePath: this._site('qualificationsPath'),
+      heading: this._site('qualificationsHeading'),
+      intro: this._site('qualificationsIntro'),
+      title: this._site('qualificationsDocumentTitle')
+    };
+  }
+
   pages () {
     const title = this._site('title');
     const orgData = loadOrganizations(this._site('organizationsFile'));
@@ -385,12 +447,14 @@ class GoonSPA extends FabricSPA {
       page(this._site('redArmyPath'), this._site('redArmyDocumentTitle'), this._site('redArmyIntro')),
       page(this._site('resourcesPath'), this._site('resourcesDocumentTitle'), this._site('resourcesIntro')),
       page(this._site('gooncitizenPath'), this._site('gooncitizenDocumentTitle'), `${this._site('gooncitizenTagline')} ${this._site('gooncitizenSummary')}`),
+      page(this._site('passportPath'), this._site('passportDocumentTitle'), `${this._site('passportTagline')} ${this._site('passportSummary')}`),
       page(this._site('leaderboardPath'), this._site('leaderboardDocumentTitle'), this._site('leaderboardDescription')),
       ...ToolsPage.validTools(this._site('tools')).map((tool) => page(
         ToolsPage.toolPath(tool, this._site('resourcesPath')),
         `${tool.name} — ${title}`,
         tool.summary || tool.tagline || tool.name
       )),
+      ...QualificationsPage.pages(this._qualificationsProps()).map((entry) => page(entry.path, entry.title, entry.description)),
       page(this._site('drillsPath'), this._site('drillsDocumentTitle'), this._site('drillsIntro')),
       ...DrillsPage.validDrills(this._site('drills')).map((drill) => page(
         DrillsPage.drillPath(drill, this._site('drillsPath')),
@@ -400,6 +464,7 @@ class GoonSPA extends FabricSPA {
       page(this._site('tournamentsPath'), this._site('tournamentsDocumentTitle'), this._site('tournamentsIntro')),
       page(this._site('leaguesPath'), this._site('leaguesDocumentTitle'), this._site('leaguesIntro')),
       page(this._site('clipsPath'), this._site('clipsDocumentTitle'), this._site('clipsIntro')),
+      page(this._site('videosPath'), this._site('videosDocumentTitle'), this._site('videosIntro')),
       page(this._site('marketPath'), this._site('marketDocumentTitle'), this._site('marketIntro')),
       page(`${this._site('marketPath')}/mine`, this._site('marketMineDocumentTitle'), this._site('marketMineDescription')),
       page(this._site('bountiesPath'), this._site('bountiesDocumentTitle'), this._site('bountiesDescription')),
@@ -466,6 +531,8 @@ class GoonSPA extends FabricSPA {
     const resourcesTitleJson = JSON.stringify(this._site('resourcesDocumentTitle'));
     const gooncitizenPath = this._site('gooncitizenPath');
     const gooncitizenTitleJson = JSON.stringify(this._site('gooncitizenDocumentTitle'));
+    const passportPath = this._site('passportPath');
+    const passportTitleJson = JSON.stringify(this._site('passportDocumentTitle'));
     const leaderboardPath = this._site('leaderboardPath');
     const leaderboardTitleJson = JSON.stringify(this._site('leaderboardDocumentTitle'));
     const leaderboardChannelUrl = this._site('leaderboardChannelUrl');
@@ -477,6 +544,7 @@ class GoonSPA extends FabricSPA {
     const leaguesTitleJson = JSON.stringify(this._site('leaguesDocumentTitle'));
     const clipsPath = this._site('clipsPath');
     const clipsTitleJson = JSON.stringify(this._site('clipsDocumentTitle'));
+    const videosPath = this._site('videosPath');
     const marketPath = this._site('marketPath');
     const bountiesPath = this._site('bountiesPath');
     const shipsPath = this._site('shipsPath');
@@ -607,12 +675,28 @@ class GoonSPA extends FabricSPA {
     const resourcesMainHtml = Resources.render({
       heading: escapeHtml(this._site('resourcesHeading')),
       intro: escapeHtml(this._site('resourcesIntro')),
+      hero: this._site('resourcesHero') === null ? {
+        eyebrow: 'New · Pre-release',
+        name: 'Fabric Passport',
+        path: passportPath,
+        image: this._site('passportImage'),
+        tagline: this._site('passportTagline'),
+        summary: `${this._site('passportSummary')} Download it as a ZIP or a signed CRX.`,
+        openLabel: 'Get Passport',
+        links: [{ label: 'Sign in', href: loginPath }]
+      } : this._site('resourcesHero'),
       resources: [{
         name: 'GoonCitizen',
         path: gooncitizenPath,
         tagline: this._site('gooncitizenTagline'),
         summary: this._site('gooncitizenSummary'),
         links: [{ label: 'Source on GitHub', href: this._site('gooncitizenRepoUrl') }]
+      }, {
+        name: 'Fabric Passport',
+        path: passportPath,
+        tagline: this._site('passportTagline'),
+        summary: this._site('passportSummary'),
+        openLabel: 'Get Passport'
       }, {
         name: 'Developers',
         path: this._site('developersPath'),
@@ -648,6 +732,12 @@ class GoonSPA extends FabricSPA {
         tagline: this._site('clipsTagline'),
         summary: 'Every clip and screenshot from our Discord, grouped by when it was recorded so every angle of a fight sits side by side. Cut them into a film; the render credits each pilot and links back to the Discord post.',
         openLabel: 'Clips'
+      }, {
+        name: 'Videos',
+        path: videosPath,
+        tagline: 'Every film cut from our clips, draft or rendered.',
+        summary: this._site('videosIntro'),
+        openLabel: 'Videos'
       }, {
         name: 'Market',
         path: marketPath,
@@ -702,6 +792,22 @@ class GoonSPA extends FabricSPA {
       alliance,
       copyright
     });
+    const passportMainHtml = Resources.renderPassport({
+      resourcesPath,
+      tagline: this._site('passportTagline'),
+      summary: this._site('passportSummary'),
+      image: this._site('passportImage'),
+      extensionId: this._site('passportExtensionId'),
+      downloads: (this._site('passportDownloads') || []).length
+        ? this._site('passportDownloads')
+        : loadDownloads(this._site('passportManifest')),
+      loginPath,
+      developersPath: this._site('developersPath'),
+      discordUrl: joinUrl,
+      loginLabel,
+      alliance,
+      copyright
+    });
     const leaderboardMainHtml = DuelLeaderboard.render({
       path: leaderboardPath,
       resourcesPath,
@@ -733,6 +839,9 @@ class GoonSPA extends FabricSPA {
       alliance,
       copyright
     };
+    const qualificationsProps = Object.assign(this._qualificationsProps(), { loginPath, loginLabel, alliance, copyright });
+    const qualificationsMainHtml = QualificationsPage.render(qualificationsProps);
+    const qualificationsScript = QualificationsPage.script(qualificationsProps);
     const drillsMainHtml = DrillsPage.render(drillsProps);
     const drillMainsHtml = DrillsPage.renderDrills(drillsProps);
     const drillsScript = DrillsPage.script(drillsProps);
@@ -775,6 +884,13 @@ class GoonSPA extends FabricSPA {
     const clipTimelineMainHtml = ClipsPage.renderTimeline(clipsProps);
     const clipProjectMainHtml = ClipsPage.renderProject(clipsProps);
     const clipsScript = ClipsPage.script(clipsProps);
+    const videosMainHtml = VideosPage.render({
+      heading: escapeHtml(this._site('videosHeading')),
+      intro: escapeHtml(this._site('videosIntro')),
+      basePath: videosPath,
+      clipsPath,
+      loginPath
+    });
     const marketProps = {
       heading: escapeHtml(this._site('marketHeading')),
       intro: escapeHtml(this._site('marketIntro')),
@@ -974,6 +1090,7 @@ ${RedArmyPage.styles()}
 ${Resources.styles()}
 ${ToolsPage.styles()}
 ${DrillsPage.styles()}
+${QualificationsPage.styles()}
 ${TournamentsPage.styles()}
 ${LeaguesPage.styles()}
 ${DuelLeaderboard.styles()}
@@ -981,6 +1098,7 @@ ${ClipsPage.styles()}
 ${MarketPage.styles()}
 ${BountiesPage.styles()}
 ${ShipsPage.styles()}
+${VideosPage.styles()}
 ${DiscordPage.styles()}
     </style>
   </head>
@@ -1003,9 +1121,11 @@ ${organizationMainsHtml}
     ${redArmyMainHtml}
     ${resourcesMainHtml}
     ${gooncitizenMainHtml}
+    ${passportMainHtml}
     ${leaderboardMainHtml}
 ${toolMainsHtml}
     ${drillsMainHtml}
+${qualificationsMainHtml}
 ${drillMainsHtml}
     ${tournamentsMainHtml}
 ${tournamentMainsHtml}
@@ -1021,6 +1141,7 @@ ${tournamentMainsHtml}
     ${MarketPage.renderMine(marketProps)}
     ${BountiesPage.render({ path: bountiesPath, loginPath, rsiPath: rsiClaimPath })}
     ${ShipsPage.render({ path: shipsPath })}
+    ${videosMainHtml}
     ${DiscordPage.render({ loginPath, invitePath: '/services/discord/invite', installPath: this._site('marketInstallPath') })}
     ${permafleetMainHtml}
     ${scheduleMainHtml}
@@ -1066,10 +1187,15 @@ ${squadronMainsHtml}
         var orgEl = orgMatch ? document.getElementById('org-' + decodeURIComponent(orgMatch[1]).toUpperCase()) : null;
         var isResources = path.toLowerCase() === ${JSON.stringify(resourcesPath.toLowerCase())};
         var isGoonCitizen = path.toLowerCase() === ${JSON.stringify(gooncitizenPath.toLowerCase())};
+        var isPassport = path.toLowerCase() === ${JSON.stringify(passportPath.toLowerCase())};
         var isLeaderboard = path.toLowerCase() === ${JSON.stringify(leaderboardPath.toLowerCase())};
         var toolEl = null;
         document.querySelectorAll('.tool-page').forEach(function (el) {
           if (el.getAttribute('data-path') === path.toLowerCase()) toolEl = el;
+        });
+        var qualEl = null;
+        document.querySelectorAll('.qual-page').forEach(function (el) {
+          if (el.getAttribute('data-path') === path.toLowerCase()) qualEl = el;
         });
         var isDrills = path.toLowerCase() === ${JSON.stringify(drillsPath.toLowerCase())};
         var drillEl = null;
@@ -1103,6 +1229,8 @@ ${squadronMainsHtml}
         var bountiesBase = ${JSON.stringify(bountiesPath.toLowerCase())};
         var isBounties = path.toLowerCase() === bountiesBase;
         var isShips = path.toLowerCase() === ${JSON.stringify(shipsPath.toLowerCase())};
+        var isVideos = path.toLowerCase() === ${JSON.stringify(videosPath.toLowerCase())};
+        var videoEl = path.toLowerCase().indexOf(${JSON.stringify(videosPath.toLowerCase() + '/')}) === 0 ? document.getElementById('video-page') : null;
         var bountyEl = path.toLowerCase().indexOf(bountiesBase + '/') === 0 ? document.getElementById('bounty-page') : null;
         var isPermafleet = path.toLowerCase() === permafleetPath.toLowerCase();
         var isSchedule = path.toLowerCase() === schedulePath.toLowerCase();
@@ -1129,7 +1257,7 @@ ${squadronMainsHtml}
         var scheduleEl = document.getElementById('permafleet-schedule');
 
         if (home) {
-          home.style.display = (!isLogin && !isDiscord && !isRsiClaim && !isWaiting && !isMembers && !isMember && !isAdmin && !isCampaigns && !isEvents && !isOperations && !isIdleRPG && !idlerpgPlayerEl && !isOrganizations && !orgEl && !isRedArmy && !isResources && !isGoonCitizen && !isLeaderboard && !toolEl && !isDrills && !drillEl && !isTournaments && !tournamentEl && !isLeagues && !leagueEl && !isClips && !isClipTimeline && !clipProjectEl && !marketEl && !isBounties && !bountyEl && !isShips && !isPermafleet && !isSchedule && !isSquadrons && !squadronEl && !isOperate && !isOnboarding && !isVotes && !voteEl && !isFederations && !federationEl) ? 'block' : 'none';
+          home.style.display = (!isLogin && !isDiscord && !isRsiClaim && !isWaiting && !isMembers && !isMember && !isAdmin && !isCampaigns && !isEvents && !isOperations && !isIdleRPG && !idlerpgPlayerEl && !isOrganizations && !orgEl && !isRedArmy && !isResources && !isGoonCitizen && !isPassport && !isLeaderboard && !toolEl && !isDrills && !drillEl && !qualEl && !isTournaments && !tournamentEl && !isLeagues && !leagueEl && !isClips && !isClipTimeline && !clipProjectEl && !marketEl && !isBounties && !bountyEl && !isShips && !isVideos && !videoEl && !isPermafleet && !isSchedule && !isSquadrons && !squadronEl && !isOperate && !isOnboarding && !isVotes && !voteEl && !isFederations && !federationEl) ? 'block' : 'none';
         }
         if (login) login.style.display = isLogin ? 'block' : 'none';
         var rsiClaimEl = document.getElementById('rsi-page');
@@ -1161,6 +1289,8 @@ ${squadronMainsHtml}
         var gooncitizenEl = document.getElementById('gooncitizen-page');
         if (resourcesEl) resourcesEl.style.display = isResources ? 'block' : 'none';
         if (gooncitizenEl) gooncitizenEl.style.display = isGoonCitizen ? 'block' : 'none';
+        var passportEl = document.getElementById('passport-page');
+        if (passportEl) passportEl.style.display = isPassport ? 'block' : 'none';
         var leaderboardEl = document.getElementById('leaderboard-page');
         if (leaderboardEl) leaderboardEl.style.display = isLeaderboard ? 'block' : 'none';
         document.querySelectorAll('.tool-page').forEach(function (el) {
@@ -1175,6 +1305,9 @@ ${squadronMainsHtml}
             document.body.appendChild(toolTag);
           }
         }
+        document.querySelectorAll('.qual-page').forEach(function (el) {
+          el.style.display = el === qualEl ? 'block' : 'none';
+        });
         var drillsEl = document.getElementById('drills-page');
         if (drillsEl) drillsEl.style.display = isDrills ? 'block' : 'none';
         document.querySelectorAll('.drill-page').forEach(function (el) {
@@ -1205,6 +1338,10 @@ ${squadronMainsHtml}
         if (bountyPageEl) bountyPageEl.style.display = bountyEl ? 'block' : 'none';
         var shipsEl = document.getElementById('ships-page');
         if (shipsEl) shipsEl.style.display = isShips ? 'block' : 'none';
+        var videosEl = document.getElementById('videos-page');
+        if (videosEl) videosEl.style.display = isVideos ? 'block' : 'none';
+        var videoPageEl = document.getElementById('video-page');
+        if (videoPageEl) videoPageEl.style.display = videoEl ? 'block' : 'none';
         if (permafleetEl) permafleetEl.style.display = isPermafleet ? 'block' : 'none';
         document.body.classList.toggle('op-active', isPermafleet);
         if (scheduleEl) scheduleEl.style.display = isSchedule ? 'block' : 'none';
@@ -1242,8 +1379,10 @@ ${squadronMainsHtml}
         else if (isRedArmy) document.title = ${redArmyTitleJson};
         else if (isResources) document.title = ${resourcesTitleJson};
         else if (isGoonCitizen) document.title = ${gooncitizenTitleJson};
+        else if (isPassport) document.title = ${passportTitleJson};
         else if (isLeaderboard) document.title = ${leaderboardTitleJson};
         else if (toolEl) document.title = toolEl.getAttribute('data-title');
+        else if (qualEl) document.title = qualEl.getAttribute('data-title');
         else if (isDrills) document.title = ${drillsTitleJson};
         else if (drillEl) document.title = drillEl.getAttribute('data-title');
         else if (isTournaments) document.title = ${tournamentsTitleJson};
@@ -1255,6 +1394,7 @@ ${squadronMainsHtml}
         else if (isDiscord) document.title = ${JSON.stringify(this._site('discordDocumentTitle'))};
         else if (isBounties || bountyEl) document.title = ${JSON.stringify(this._site('bountiesDocumentTitle'))};
         else if (isShips) document.title = ${JSON.stringify(this._site('shipsDocumentTitle'))};
+        else if (isVideos || videoEl) document.title = ${JSON.stringify(this._site('videosDocumentTitle'))};
         else if (orgEl) document.title = (orgEl.querySelector('h1') || {}).textContent + ' — GOON SQUAD';
         else if (isPermafleet) document.title = ${permafleetTitleJson};
         else if (isSchedule) document.title = ${scheduleTitleJson};
@@ -1281,15 +1421,18 @@ ${squadronMainsHtml}
     ${idlerpgScript}
     ${idlerpgPlayerScript}
     ${Resources.gooncitizenScript()}
+    ${Resources.downloadCheckScript('passport-page')}
     ${Resources.presenceScript()}
     ${DuelLeaderboard.script({ endpoint: this._site('leaderboardEndpoint') })}
     ${drillsScript}
+    ${qualificationsScript}
     ${tournamentsScript}
     ${leaguesScript}
     ${clipsScript}
     ${MarketPage.script()}
     ${BountiesPage.script()}
     ${ShipsPage.script()}
+    ${VideosPage.script()}
     ${DiscordPage.script()}
     ${permafleetScript}
     ${PermafleetVotes.script()}

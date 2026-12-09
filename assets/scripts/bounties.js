@@ -122,7 +122,7 @@
       var actions = document.getElementById('bounty-actions');
       actions.textContent = '';
       if (bounty.status === 'open' && bounty.you !== 'poster') actions.appendChild(button('I killed them', 'claim'));
-      if (bounty.you === 'poster' && bounty.status === 'open') actions.appendChild(button('Take it down', 'cancel'));
+      if ((bounty.you === 'poster' && bounty.status === 'open') || (bounty.moderator && (bounty.status === 'open' || bounty.status === 'claimed'))) actions.appendChild(button('Take it down', 'cancel'));
       if (bounty.you === 'claimant' && bounty.status === 'claimed') actions.appendChild(button('Drop the claim', 'drop'));
       if (bounty.you === 'poster' && bounty.status === 'claimed') {
         actions.appendChild(button('Confirm and pay', 'confirm'));

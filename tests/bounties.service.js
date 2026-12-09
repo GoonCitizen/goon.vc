@@ -95,6 +95,26 @@ describe('bounty board service', function () {
     assert.ok(!JSON.stringify(list.body).includes(hunter.id));
   });
 
+  it('lets a moderator take down any open or claimed bounty, and nobody else but the poster', async function () {
+    board.settings.moderator = (current) => current.member.id === stranger.id;
+    const posted = await board.create({ target: 'Victim', reward: '5000' }, poster);
+    await board.claim(posted.id, hunter);
+    assert.strictEqual((await route(board, 'POST', `/services/bounties/${posted.id}/cancel`, { as: hunter })).status, 403);
+    assert.strictEqual((await route(board, 'POST', `/services/bounties/${posted.id}/cancel`, { as: poster })).status, 409, 'the poster still settles a claim first');
+    assert.strictEqual((await route(board, 'GET', `/services/bounties/${posted.id}`, { as: stranger })).body.bounty.moderator, true);
+    assert.strictEqual((await route(board, 'GET', `/services/bounties/${posted.id}`, { as: hunter })).body.bounty.moderator, false);
+    const down = await route(board, 'POST', `/services/bounties/${posted.id}/cancel`, { as: stranger });
+    assert.strictEqual(down.status, 200);
+    assert.strictEqual(down.body.bounty.status, 'cancelled');
+    assert.ok(!JSON.stringify(down.body).includes(stranger.id));
+    assert.strictEqual((await route(board, 'GET', `/services/bounties/${posted.id}`)).status, 404);
+
+    const paid = await board.create({ target: 'Paid', reward: '5000' }, poster);
+    await board.claim(paid.id, hunter);
+    await board.confirm(paid.id, poster);
+    assert.strictEqual((await route(board, 'POST', `/services/bounties/${paid.id}/cancel`, { as: stranger })).status, 409, 'a paid bounty stays on the record');
+  });
+
   it('sends a turned-away claim back to the board', async function () {
     const posted = await board.create({ target: 'QuietPilot', reward: '2000' }, poster);
     await board.claim(posted.id, hunter);
